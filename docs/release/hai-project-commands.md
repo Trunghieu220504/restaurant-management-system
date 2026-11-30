@@ -2,7 +2,7 @@
 
 ## 1. Chạy trên Windows
 
-Cài Git, Python, Docker Desktop, .NET SDK theo `global.json` và Node.js theo `web/package.json`. Mở Docker Desktop trước khi chạy demo hoặc Jenkins.
+Cài Git, Python, Docker Desktop, .NET SDK theo `global.json` và Node.js 22 như GitHub CI. Mở Docker Desktop trước khi chạy demo hoặc Jenkins.
 
 ```powershell
 git clone https://github.com/Trunghieu220504/restaurant-management-system.git
