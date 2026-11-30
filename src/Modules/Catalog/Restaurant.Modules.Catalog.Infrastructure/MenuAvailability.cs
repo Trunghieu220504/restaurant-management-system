@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Restaurant.Modules.Catalog.Application;
 using Restaurant.Modules.Catalog.Domain;
+using Restaurant.Modules.Catalog.Infrastructure.Messaging;
 using Restaurant.Modules.Catalog.Infrastructure.Persistence;
 
 namespace Restaurant.Modules.Catalog.Infrastructure;
@@ -36,6 +37,9 @@ public sealed class MenuAvailability(CatalogDbContext db, ICatalogBusinessDays d
         {
             if (!await days.RequireOpenAsync(tx.GetDbTransaction(), change.BusinessDayId, ct)) return "salesday.day.not_open";
             var now = DateTimeOffset.UtcNow;
+            // Only a real flip of the flag is an event; repeating the current state must not wake every screen again.
+            bool changed;
+            Func<byte[]> flagVersion;
             switch (change.Kind)
             {
                 case "ITEM":
@@ -43,18 +47,22 @@ public sealed class MenuAvailability(CatalogDbContext db, ICatalogBusinessDays d
                     var flagMon = await db.Set<HetMon>().FromSqlInterpolated(
                         $"SELECT * FROM catalog.HetMon WITH (UPDLOCK,HOLDLOCK) WHERE NgayBanId={change.BusinessDayId} AND MonId={change.TargetId}").SingleOrDefaultAsync(ct);
                     if (flagMon is null) db.Add(flagMon = new HetMon { NgayBanId = change.BusinessDayId, MonId = change.TargetId });
+                    changed = flagMon.Het != change.SoldOut;
                     flagMon.Het = change.SoldOut;
                     flagMon.NguoiCapNhatId = actor;
                     flagMon.CapNhatLuc = now;
+                    flagVersion = () => flagMon.Version;
                     break;
                 case "VARIANT":
                     if (!await db.Set<BienThe>().AnyAsync(x => x.Id == change.TargetId, ct)) return "catalog.target.not_found";
                     var flagBienThe = await db.Set<HetBienThe>().FromSqlInterpolated(
                         $"SELECT * FROM catalog.HetBienThe WITH (UPDLOCK,HOLDLOCK) WHERE NgayBanId={change.BusinessDayId} AND BienTheId={change.TargetId}").SingleOrDefaultAsync(ct);
                     if (flagBienThe is null) db.Add(flagBienThe = new HetBienThe { NgayBanId = change.BusinessDayId, BienTheId = change.TargetId });
+                    changed = flagBienThe.Het != change.SoldOut;
                     flagBienThe.Het = change.SoldOut;
                     flagBienThe.NguoiCapNhatId = actor;
                     flagBienThe.CapNhatLuc = now;
+                    flagVersion = () => flagBienThe.Version;
                     break;
                 case "OPTION":
                 case "TOPPING":
@@ -66,13 +74,21 @@ public sealed class MenuAvailability(CatalogDbContext db, ICatalogBusinessDays d
                     var flagTuyChon = await db.Set<HetTuyChon>().FromSqlInterpolated(
                         $"SELECT * FROM catalog.HetTuyChon WITH (UPDLOCK,HOLDLOCK) WHERE NgayBanId={change.BusinessDayId} AND TuyChonId={change.TargetId}").SingleOrDefaultAsync(ct);
                     if (flagTuyChon is null) db.Add(flagTuyChon = new HetTuyChon { NgayBanId = change.BusinessDayId, TuyChonId = change.TargetId });
+                    changed = flagTuyChon.Het != change.SoldOut;
                     flagTuyChon.Het = change.SoldOut;
                     flagTuyChon.NguoiCapNhatId = actor;
                     flagTuyChon.CapNhatLuc = now;
+                    flagVersion = () => flagTuyChon.Version;
                     break;
                 default: return "catalog.input.invalid";
             }
             await db.SaveChangesAsync(ct);
+            if (changed)
+            {
+                // The rowversion exists only after the flag is saved; the event joins the same, still open, transaction.
+                AvailabilityEvents.Stage(db, change, flagVersion(), now);
+                await db.SaveChangesAsync(ct);
+            }
             await tx.CommitAsync(ct);
             return null;
         }

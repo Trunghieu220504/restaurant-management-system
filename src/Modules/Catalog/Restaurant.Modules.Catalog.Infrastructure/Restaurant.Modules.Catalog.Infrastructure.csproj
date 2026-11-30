@@ -11,5 +11,6 @@
     <ProjectReference Include="../Restaurant.Modules.Catalog.Contracts/Restaurant.Modules.Catalog.Contracts.csproj" />
     <ProjectReference Include="../Restaurant.Modules.Catalog.Domain/Restaurant.Modules.Catalog.Domain.csproj" />
     <ProjectReference Include="../Restaurant.Modules.Catalog.Application/Restaurant.Modules.Catalog.Application.csproj" />
+    <ProjectReference Include="../../../Shared/Restaurant.Shared.Contracts/Restaurant.Shared.Contracts.csproj" />
   </ItemGroup>
 </Project>

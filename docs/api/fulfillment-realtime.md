@@ -33,3 +33,8 @@ Snapshots set Cache-Control: no-store. Connect and join before fetching the snap
 
 This backend contract is ready for the frontend owner to integrate. Production Nginx/Cloudflare and the
 50-connection/30-minute staging test remain HAI-4.1; frontend acceptance remains DUY-4.1.
+
+## AvailabilityChanged (HIE-4.3)
+
+The same hub also pushes `AvailabilityChanged` when a sold-out flag really changes. Every socket with an operations role
+receives it without joining a group. See `catalog-availability-realtime.md` for the payload and client rules.

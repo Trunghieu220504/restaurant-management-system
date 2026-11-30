@@ -24,7 +24,7 @@ PUT thực thể gửi nguyên `version` Base64 do server trả về; phiên b�
 
 Lỗi nghiệp vụ trả ProblemDetails có `code`: 400 `catalog.input.invalid`, `catalog.selection.invalid`; 404 các mã kết thúc `.not_found`; 409 mã trùng, thực thể ngừng sử dụng, lựa chọn còn cần cho giới hạn hoặc xung đột phiên bản. Frontend giữ bản nháp khi ghi bị từ chối và tải lại GET sau khi ghi thành công. Nếu ghi thành công nhưng GET lỗi, không gửi lại POST tự động.
 
-Ảnh món hiện là chỗ trống. Cờ hết món không thuộc BAO-2.2; không có nút giả cập nhật trạng thái bếp/QR.
+Ảnh món hiện là chỗ trống. Cờ hết món không thuộc BAO-2.2; không có nút giả cập nhật trạng thái bếp/QR. Khi cờ hết món đổi thật, Catalog phát sự kiện `catalog.availability_changed` cho màn hình vận hành: xem `docs/api/catalog-availability-realtime.md`.
 
 ## Đối chiếu cột 4
 

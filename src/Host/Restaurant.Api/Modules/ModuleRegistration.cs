@@ -52,6 +52,7 @@ public static class ModuleRegistration
         services.AddSingleton<OperationsConnections>();
         services.AddScoped<Restaurant.Modules.Fulfillment.Application.IOperationsSnapshot, OperationsSnapshotReader>();
         services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, TicketChangedHandler>();
+        services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, AvailabilityChangedHandler>();
         services.AddBillingModule();
         services.AddScoped<Restaurant.Modules.Billing.Application.ICloseOrder, OrderClosing>();
         services.AddInventoryModule();
