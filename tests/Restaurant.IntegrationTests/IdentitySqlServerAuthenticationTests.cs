@@ -110,6 +110,40 @@ public sealed class IdentitySqlServerAuthenticationTests : IAsyncLifetime
     }
 
     [SqlServerFact]
+    public async Task Credential_change_preserves_account_and_rolls_back_when_name_is_taken()
+    {
+        var login = await LoginAsync();
+        using var client = Client(login.AccessToken);
+        await using (var scope = factory!.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
+            Assert.True((await users.CreateAsync(new IdentityUser<Guid>
+            {
+                Id = Guid.NewGuid(),
+                UserName = "taken",
+                Email = "taken@example.invalid"
+            })).Succeeded);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/identity/change-password",
+            new ChangePasswordRequest(originalPassword, replacementPassword, "taken"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/identity/me")).StatusCode);
+        await LoginAsync();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/identity/change-password",
+            new ChangePasswordRequest(originalPassword, replacementPassword, "renamed.operator"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/identity/me")).StatusCode);
+        using var anonymous = factory!.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/identity/login",
+            new LoginRequest("operator", replacementPassword))).StatusCode);
+        using var relogin = await anonymous.PostAsJsonAsync("/api/identity/login", new LoginRequest("renamed.operator", replacementPassword));
+        Assert.Equal(HttpStatusCode.OK, relogin.StatusCode);
+        var changed = await relogin.Content.ReadFromJsonAsync<LoginResult>();
+        Assert.NotNull(changed);
+        Assert.Equal(userId, changed.Account.Id);
+        Assert.Equal("renamed.operator", changed.Account.UserName);
+    }
+
+    [SqlServerFact]
     public async Task Wrong_current_password_or_weak_new_password_keeps_existing_sessions()
     {
         var login = await LoginAsync();

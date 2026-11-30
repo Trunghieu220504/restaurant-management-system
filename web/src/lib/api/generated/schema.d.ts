@@ -3169,6 +3169,7 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: null | string;
             newPassword: null | string;
+            newUserName?: null | string;
         };
         CreateAreaRequest: {
             code: string;

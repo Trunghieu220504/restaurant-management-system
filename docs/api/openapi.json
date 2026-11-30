@@ -6593,6 +6593,12 @@
               "null",
               "string"
             ]
+          },
+          "newUserName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

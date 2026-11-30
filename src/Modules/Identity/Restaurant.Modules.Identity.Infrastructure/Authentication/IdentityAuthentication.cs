@@ -172,11 +172,16 @@ public sealed class IdentityAuthentication(
         if (!AuthenticationInput.IsValid(request) || request.CurrentPassword == request.NewPassword)
             return AccountMutationResult.InvalidPassword;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (request.NewUserName is not null)
+            await db.LockAccountAdministrationAsync(cancellationToken);
         await LockUserAsync(userId, cancellationToken);
         var user = await FindSessionUserAsync(userId, sessionId, cancellationToken, trackUser: true);
         if (user is null) return AccountMutationResult.Unauthorized;
         var result = await users.ChangePasswordAsync(user, request.CurrentPassword!, request.NewPassword!);
         if (!result.Succeeded) return AccountMutationResult.InvalidPassword;
+        if (request.NewUserName is { } newName && !string.Equals(user.UserName, newName, StringComparison.Ordinal) &&
+            !(await users.SetUserNameAsync(user, newName)).Succeeded)
+            return AccountMutationResult.InvalidPassword;
         var now = clock.GetUtcNow().UtcDateTime;
         await db.Set<LoginSession>().Where(s => s.UserId == userId && s.RevokedAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.RevokedAt, (DateTime?)now), cancellationToken);

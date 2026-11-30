@@ -27,6 +27,7 @@ export function ChangePasswordForm() {
         defaultValues: {
             currentPassword: "",
             newPassword: "",
+            newUserName: "",
             confirmPassword: "",
         },
     });
@@ -44,8 +45,16 @@ export function ChangePasswordForm() {
     async function onSubmit(values: ChangePasswordValues) {
         setServerError(null);
         try {
-            await changePassword(values.currentPassword, values.newPassword);
-            toast.success("Đã đổi mật khẩu. Vui lòng đăng nhập lại.");
+            await changePassword(
+                values.currentPassword,
+                values.newPassword,
+                values.newUserName || undefined,
+            );
+            toast.success(
+                values.newUserName
+                    ? "Đã đổi tên đăng nhập và mật khẩu. Vui lòng đăng nhập lại."
+                    : "Đã đổi mật khẩu. Vui lòng đăng nhập lại.",
+            );
         } catch (error) {
             const status =
                 error instanceof AuthRequestError ? error.status : undefined;
@@ -69,6 +78,13 @@ export function ChangePasswordForm() {
                 label="Mật khẩu hiện tại"
                 name="currentPassword"
                 type="password"
+            />
+            <FormField
+                autoComplete="off"
+                control={form.control}
+                label="Tên đăng nhập mới (tùy chọn)"
+                name="newUserName"
+                type="text"
             />
             <FormField
                 autoComplete="new-password"

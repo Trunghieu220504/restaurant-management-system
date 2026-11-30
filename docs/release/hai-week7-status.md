@@ -8,6 +8,7 @@
 - [PR #128](https://github.com/Trunghieu220504/restaurant-management-system/pull/128) cập nhật QR trên nhánh `feature/hai-week7-qr-ordering`. Bản `de2f449` kế thừa tối ưu JavaScript và sửa cấp mã đơn của `d56783a`, đồng thời cô lập truy vấn thanh toán theo hóa đơn. GitHub CI đạt. Jenkins #8 đạt 495 integration test, 5 architecture test và ma trận 17/17.
 - Hồi quy staging trên `de2f449` đạt HTTPS, WebSocket, QR và k6. Bài tải thu tiền đạt đủ 56 phản hồi đúng trên tám lượt, 0 lỗi, p95 thu tiền 188 ms. Các hóa đơn thử đã được đối soát về số dư 0.
 - Hướng dẫn theo vai trò, tình trạng UAT và các hạng mục vận hành còn mở được ghi trong [hồ sơ bàn giao tuần 7](hai-uat-and-handoff.md).
+- Ngày 30/11, nhánh QR đã tích hợp `develop` `9cfed19`, gồm hủy đợt QR chờ xác nhận và thông báo món hết theo thời gian thực. Tài liệu [chạy dự án và cấu hình Cloudflare](hai-project-commands.md) ghi các lệnh chạy demo, Jenkins, SSH và kế hoạch chuyển sang `quảnlýnhàhàng.vn` sau khi tên miền được đăng ký.
 
 ## Đối chiếu GitHub
 

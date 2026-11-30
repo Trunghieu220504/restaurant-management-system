@@ -25,7 +25,9 @@ if (!staging && !demo) throw new Error("Unsupported test environment");
 const account = credentials.accounts.find(
     (entry) =>
         entry.role === "Staff" &&
-        (!staging || entry.userName === "staging.staff"),
+        (!staging ||
+            entry.userName ===
+                (process.env.HAI_STAGING_STAFF_USER || "staging.staff")),
 );
 if (!account) throw new Error("Staff test account unavailable");
 const base = credentials.origin;

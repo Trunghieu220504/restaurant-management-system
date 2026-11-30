@@ -33,6 +33,7 @@ interface AuthContextValue {
     changePassword: (
         currentPassword: string,
         newPassword: string,
+        newUserName?: string,
     ) => Promise<void>;
 }
 
@@ -123,8 +124,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Backend thu hồi mọi phiên (kể cả phiên hiện tại) sau khi đổi mật khẩu,
     // nên người dùng phải đăng nhập lại.
     const changePassword = useCallback(
-        async (currentPassword: string, newPassword: string) => {
-            await clientChangePassword(currentPassword, newPassword);
+        async (
+            currentPassword: string,
+            newPassword: string,
+            newUserName?: string,
+        ) => {
+            await clientChangePassword(
+                currentPassword,
+                newPassword,
+                newUserName,
+            );
             setUser(null);
             router.replace("/login");
         },

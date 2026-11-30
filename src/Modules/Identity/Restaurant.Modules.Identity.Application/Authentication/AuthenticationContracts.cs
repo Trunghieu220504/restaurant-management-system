@@ -6,7 +6,7 @@ public sealed record LoginRequest(string? UserName, string? Password)
 {
     public override string ToString() => "LoginRequest (redacted)";
 }
-public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword)
+public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword, string? NewUserName = null)
 {
     public override string ToString() => "ChangePasswordRequest (redacted)";
 }
@@ -39,11 +39,14 @@ public interface IAccessTokenIssuer
 public static class AuthenticationInput
 {
     public static bool IsValid(LoginRequest request) =>
-        !string.IsNullOrWhiteSpace(request.UserName) && request.UserName.Length <= 256 &&
-        request.UserName == request.UserName.Trim() && IsPasswordShapeValid(request.Password);
+        IsUserNameValid(request.UserName) && IsPasswordShapeValid(request.Password);
 
     public static bool IsValid(ChangePasswordRequest request) =>
-        IsPasswordShapeValid(request.CurrentPassword) && IsPasswordShapeValid(request.NewPassword);
+        IsPasswordShapeValid(request.CurrentPassword) && IsPasswordShapeValid(request.NewPassword) &&
+        (request.NewUserName is null || IsUserNameValid(request.NewUserName));
+
+    private static bool IsUserNameValid(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= 256 && value == value.Trim();
 
     private static bool IsPasswordShapeValid(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 1024;
 }
