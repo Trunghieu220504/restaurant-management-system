@@ -62,7 +62,19 @@ Từ máy local, kiểm trạng thái sau khi deploy.
 python scripts/release/smoke.py https://staging.quanlynh.id.vn --output artifacts/release/staging-smoke.json
 ```
 
-## 3. Tên miền `quảnlýnhàhàng.vn` trên Cloudflare
+## 3. Tên miền staging trên Cloudflare
+
+Từ ngày 02/12/2026, Cloudflare quản lý DNS của `quanlynh.id.vn`. `demo.quanlynh.id.vn` trỏ tới `103.69.97.224` ở chế độ **DNS only**. HTTPS, đăng nhập, làm mới phiên, WebSocket và luồng QR đã được kiểm tra trên địa chỉ mới. Staging phục vụ ở cả `https://demo.quanlynh.id.vn` và `https://staging.quanlynh.id.vn`.
+
+Certbot dùng cùng chứng chỉ cho hai tên miền. Chứng chỉ hiện tại hết hạn 02/03/2027 và dùng lịch gia hạn hiện có trên VPS. Hai bản ghi MX vẫn trỏ đến máy chủ email cũ.
+
+```powershell
+Resolve-DnsName quanlynh.id.vn -Type NS -DnsOnly
+Resolve-DnsName demo.quanlynh.id.vn -Type A -DnsOnly
+python scripts/release/smoke.py https://demo.quanlynh.id.vn --output artifacts/release/demo-domain-https-smoke.json
+```
+
+### Thiết lập `quảnlýnhàhàng.vn` nếu cần sau này
 
 Tên miền viết liền là `quảnlýnhàhàng.vn`. Dạng ASCII để cấu hình là `xn--qunlnhhng-v1ab75aj615a.vn`. Tra cứu và đăng ký qua nhà đăng ký tên miền .vn nếu tên còn trống. [VNNIC](https://www.vnnic.vn/vi/ten-mien-vn/danh-cho-chu-the/dang-ky-ten-mien/huong-dan-dang-ky-ten-mien)
 

@@ -10,7 +10,8 @@
 - Hướng dẫn theo vai trò, tình trạng UAT và các hạng mục vận hành còn mở được ghi trong [hồ sơ bàn giao tuần 7](hai-uat-and-handoff.md).
 - Ngày 30/11, nhánh QR đã tích hợp `develop` `9cfed19`, gồm hủy đợt QR chờ xác nhận và thông báo món hết theo thời gian thực. Tài liệu [chạy dự án và cấu hình Cloudflare](hai-project-commands.md) ghi các lệnh chạy demo, Jenkins, SSH và kế hoạch chuyển sang `quảnlýnhàhàng.vn` sau khi tên miền được đăng ký.
 - Bản `126f5d0` bổ sung tự đổi tên đăng nhập cùng mật khẩu và giữ ID tài khoản. Jenkins #9 đạt 519 integration test, 5 architecture test và ma trận 17/17. Mật khẩu của bốn tài khoản thử staging đã được đổi và đăng nhập kiểm tra. Thông tin đăng nhập lưu trong file private trên máy của Hải.
-- Jenkins #9 đã tải gói `126f5d0` lên VPS và checksum khớp. VPS yêu cầu duyệt SHA trước khi triển khai tính năng đổi tên đăng nhập. Tên miền `quảnlýnhàhàng.vn` đang chờ đăng ký và thiết lập quyền Cloudflare.
+- Jenkins #9 đã tải gói `126f5d0` lên VPS và checksum khớp. VPS yêu cầu duyệt SHA trước khi triển khai tính năng đổi tên đăng nhập.
+- Ngày 02/12, DNS của `quanlynh.id.vn` đã chuyển sang Cloudflare. Địa chỉ thử mới `https://demo.quanlynh.id.vn` đã đạt HTTPS, đăng nhập, làm mới phiên, WebSocket và luồng QR. Đơn thử `DH-0030` đã đóng và dữ liệu thử đã được dọn. Chứng chỉ hợp lệ cho cả `demo` và `staging` đến 02/03/2027.
 
 ## Đối chiếu GitHub
 
