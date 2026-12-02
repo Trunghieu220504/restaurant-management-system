@@ -1,4 +1,4 @@
-# Tiến độ công việc của Hải — 30/11/2026
+# Tiến độ công việc của Hải — 02/12/2026
 
 ## Staging và nghiệm thu tuần 7
 
@@ -17,6 +17,8 @@
 
 - Nhật ký GitHub của nhánh `feature/hai-week7-qr-ordering` ghi tài khoản thực hiện các lần push là **Hai249**. Tài khoản mở PR #128, author và committer của các commit bổ sung đều là **Hai249**.
 - Lịch sử tích hợp của PR kế thừa merge commit `3efe017` từ PR #119 do `Trunghieu220504` merge trên GitHub. Nhật ký hai nhánh tích hợp cũ `chore/hai-6.1-uat-integration` và `feature/hai-week7-delivery-20261124` cũng ghi hoạt động riêng của chủ repo. Các commit cập nhật tiến độ dùng danh tính Hai249 của repository local.
+- Ngày 02/12, GitHub ghi nhận 29 PR do Hai249 mở, gồm 25 đã merge, 2 đã đóng và 2 còn mở tại thời điểm rà soát. [PR #118](https://github.com/Trunghieu220504/restaurant-management-system/pull/118) đã được Hiếu duyệt. Vì nhánh đó xung đột với `develop`, lịch sử đã duyệt được tích hợp vào PR #128. So sánh cây mã nguồn trước và sau lần tích hợp #118 cho kết quả giống nhau, xác nhận nhánh #128 đã có nội dung UAT.
+- PR #128 đã tích hợp `develop` `51dafff`. Khóa npm nâng `cross-spawn` lên `7.1.2` và hai nhánh `ws` lên `7.5.14` và `8.23.1`. Lần chạy audit với lockfile mới ghi nhận 0 mục mức nghiêm trọng hoặc cao và 7 mục mức trung bình.
 
 ## Việc còn mở theo phân công
 
