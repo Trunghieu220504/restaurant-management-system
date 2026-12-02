@@ -71,7 +71,7 @@ public sealed class InventoryCorrections(InventoryDbContext db, InventoryService
             var prior = await db.Set<PhieuNhap>().SingleOrDefaultAsync(r => r.KhoaYeuCau == key, ct);
             if (prior != null) return prior.DauVanTay == hash ? new(prior.Id) : new(null, "inventory.idempotency.conflict");
             if (original.TrangThai == "HUY") return new(null, "inventory.purchase.invalid_transition");
-            var result = await stock.CreateReceiptAsync(input.Replacement, actor, key, hash, original.TrangThai, ct);
+            var result = await stock.CreateReceiptAsync(input.Replacement, actor, key, hash, ct, original);
             if (result.Error != null) return result;
             original.TrangThai = "HUY";
             await audit.AppendAsync(db.Database.CurrentTransaction!.GetDbTransaction(), actor, day, "purchase.replace",

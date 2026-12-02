@@ -30,7 +30,7 @@ Hai lệnh sau yêu cầu vai trò Manager, quyền `inventory.adjustments.appro
 
 Lượng điều chỉnh phải khác 0. Giá trị bằng 0 hoặc cùng dấu với lượng. Ví dụ, hao hụt 2 đơn vị trị giá 10.000 đồng ghi `quantity = -2`, `value = -10000`. Hai giá trị này đi vào phép tính bình quân và giá vốn khi chốt ngày.
 
-Sửa phiếu sẽ giữ chi tiết gốc, chuyển phiếu cũ sang `HUY` và tạo phiếu thay thế cùng ngày ở trạng thái trước khi sửa. Với phiếu đã có hiệu lực, chỉ phiếu thay thế được tính vào nhập kho và tiền két. Giao dịch ghi cả thay đổi kho và nhật ký có người thực hiện, lý do và mã đối tượng. Nếu ghi nhật ký lỗi, toàn bộ thay đổi được hoàn tác.
+Sửa phiếu sẽ giữ chi tiết gốc, chuyển phiếu cũ sang `HUY` và tạo phiếu thay thế cùng ngày ở trạng thái trước khi sửa. Dòng giữ nguyên cặp nguyên liệu và đơn vị nhập dùng hệ số đã lưu trên phiếu gốc. Cặp mới dùng hệ số hiện hành. Có thể giữ nhà cung cấp đã lưu trên phiếu gốc sau khi nhà cung cấp ngừng hoạt động. Với phiếu đã có hiệu lực, chỉ phiếu thay thế được tính vào nhập kho và tiền két. Giao dịch ghi cả thay đổi kho và nhật ký có người thực hiện, lý do và mã đối tượng. Nếu ghi nhật ký lỗi, toàn bộ thay đổi được hoàn tác.
 
 ## PHU-6.3 · Báo cáo cho quản lý
 

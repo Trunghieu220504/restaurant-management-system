@@ -151,7 +151,7 @@ public sealed class InventoryService(InventoryDbContext db, IInventoryDayGate da
     public async Task<StockResult> DraftAsync(PurchaseInput input, Guid actor, Guid key, CancellationToken ct)
     {
         var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { input, actor })));
-        var result = await WriteAsync(input.DayId, () => CreateReceiptAsync(input, actor, key, hash, "NHAP", ct), ct);
+        var result = await WriteAsync(input.DayId, () => CreateReceiptAsync(input, actor, key, hash, ct), ct);
         if (result.Error != "salesday.day.not_open" || key == Guid.Empty || actor == Guid.Empty) return result;
 
         // The day gate rejects new writes. A retry can still return a committed receipt.
@@ -162,23 +162,32 @@ public sealed class InventoryService(InventoryDbContext db, IInventoryDayGate da
     private static StockResult MatchReceiptRequest(PhieuNhap existing, string fingerprint) =>
         existing.DauVanTay == fingerprint ? new(existing.Id) : Fail("inventory.idempotency.conflict");
 
-    internal async Task<StockResult> CreateReceiptAsync(PurchaseInput input, Guid actor, Guid key, string fingerprint, string status, CancellationToken ct)
+    internal async Task<StockResult> CreateReceiptAsync(PurchaseInput input, Guid actor, Guid key, string fingerprint,
+        CancellationToken ct, PhieuNhap? original = null)
     {
         if (key == Guid.Empty || actor == Guid.Empty || input.Lines is not { Count: > 0 } || input.Note?.Length > 2000) return Fail(Invalid);
         var old = await db.Set<PhieuNhap>().FromSqlInterpolated($"SELECT * FROM inventory.PhieuNhap WITH (UPDLOCK,HOLDLOCK) WHERE KhoaYeuCau={key}").SingleOrDefaultAsync(ct);
         if (old is not null) return MatchReceiptRequest(old, fingerprint);
-        if (input.SupplierId.HasValue && !await db.Set<NhaCungCap>().AnyAsync(x => x.Id == input.SupplierId && x.HoatDong, ct)) return Fail(Missing);
+        if (input.SupplierId.HasValue && input.SupplierId != original?.NhaCungCapId &&
+            !await db.Set<NhaCungCap>().AnyAsync(x => x.Id == input.SupplierId && x.HoatDong, ct)) return Fail(Missing);
+        var originalLines = original is null ? [] : await db.Set<ChiTietPhieuNhap>().AsNoTracking()
+            .Where(line => line.PhieuNhapId == original.Id).OrderBy(line => line.Id).ToListAsync(ct);
+        // An existing ingredient/unit pair keeps the terms of the original receipt.
+        var snapshots = originalLines.ToLookup(line => (line.NguyenLieuId, line.DonViId));
         var lines = new List<ChiTietPhieuNhap>();
         foreach (var line in input.Lines)
         {
             if (line is null || line.Quantity <= 0 || !Fits(line.Quantity, 99999999999999.9999m, 4) || !Fits(line.UnitPrice, 999999999999999999m, 0)) return Fail(Invalid);
             var material = await db.Set<NguyenLieu>().FindAsync([line.IngredientId], ct);
-            var conversion = await db.Set<QuyDoi>().FindAsync([line.IngredientId, line.UnitId], ct);
-            if (material is null || material.LuuTru || conversion is null || conversion.DonViChuanId != material.DonViChuanId) return Fail(Missing);
+            if (material is null || material.LuuTru) return Fail(Missing);
+            var snapshot = snapshots[(line.IngredientId, line.UnitId)].FirstOrDefault();
+            var conversion = snapshot is null ? await db.Set<QuyDoi>().FindAsync([line.IngredientId, line.UnitId], ct) : null;
+            if (snapshot is null && (conversion is null || conversion.DonViChuanId != material.DonViChuanId)) return Fail(Missing);
+            var factor = snapshot?.HeSoChot ?? conversion!.HeSoVeChuan;
             decimal quantity, amount;
             try
             {
-                quantity = decimal.Round(line.Quantity * conversion.HeSoVeChuan, 8, MidpointRounding.AwayFromZero);
+                quantity = decimal.Round(line.Quantity * factor, 8, MidpointRounding.AwayFromZero);
                 amount = decimal.Round(line.Quantity * line.UnitPrice, 0, MidpointRounding.AwayFromZero);
             }
             catch (OverflowException) { return Fail(Invalid); }
@@ -187,11 +196,11 @@ public sealed class InventoryService(InventoryDbContext db, IInventoryDayGate da
             {
                 NguyenLieuId = material.Id,
                 DonViId = line.UnitId,
-                DonViChuanChotId = material.DonViChuanId,
+                DonViChuanChotId = snapshot?.DonViChuanChotId ?? material.DonViChuanId,
                 SoLuong = line.Quantity,
                 DonGiaNhap = line.UnitPrice,
-                HeSoChot = conversion.HeSoVeChuan,
-                CheDoChot = material.CheDo,
+                HeSoChot = factor,
+                CheDoChot = snapshot?.CheDoChot ?? material.CheDo,
                 SoLuongChuan = quantity,
                 ThanhTien = amount
             });
@@ -200,7 +209,7 @@ public sealed class InventoryService(InventoryDbContext db, IInventoryDayGate da
         {
             NgayBanId = input.DayId,
             NhaCungCapId = input.SupplierId,
-            TrangThai = status,
+            TrangThai = original?.TrangThai ?? "NHAP",
             TraBangTienKet = input.CashDrawer,
             GhiChu = input.Note,
             TaoLuc = DateTimeOffset.UtcNow,
