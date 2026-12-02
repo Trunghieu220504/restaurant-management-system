@@ -1,6 +1,6 @@
 # UAT, thiết bị và bàn giao — Hải
 
-Chủ điều phối Hai249. Danh sách 14 kịch bản nằm ở mục 7 trong `docs/phan-cong-chi-tiet-7-tuan.md`. Staging đã triển khai `de2f449` ngày 28/11/2026. Lịch nghiệm thu theo kế hoạch là 16–17/12/2026 và 21–22/12/2026. Hai vòng đang chờ người duyệt chạy và ký nhận.
+Chủ điều phối Hai249. Danh sách 14 kịch bản nằm ở mục 7 trong `docs/phan-cong-chi-tiet-7-tuan.md`. Staging đang chạy `7641c2a`, triển khai ngày 02/12/2026. Lịch nghiệm thu theo kế hoạch là 16–17/12/2026 và 21–22/12/2026. Hai vòng đang chờ người duyệt chạy và ký nhận.
 
 ## Hai vòng UAT
 
@@ -67,6 +67,8 @@ Lượt `DH-0014` trên `d56783a` kiểm thêm nối lại trên Chromium 1024 �
 Lượt đo hai phiên Chromium trên `d56783a` theo dõi cùng sáu đơn thử. Mỗi phiên ghi 24 cập nhật từ xác nhận, bắt đầu, sẵn sàng đến giao món. p95 được tính theo thứ hạng trên từng phiên, lần lượt 1.414 và 1.415 ms. Sáu đơn giá 0 đ đã đóng và món thử đã ngừng bán. Bằng chứng nằm tại `artifacts/release/staging-d56783a-realtime-two-windows.json`.
 
 Sau khi triển khai `de2f449`, HTTPS, đăng nhập, làm mới phiên và WebSocket đều đạt. Lượt QR `DH-0021` xác nhận gửi đợt, theo dõi, chuyển bàn, giao món và thu hồi quyền khi đóng phiên. Đơn đã đóng, hai bàn thử được lưu trữ và món thử đã ngừng bán. Bằng chứng nằm tại `artifacts/release/staging-de2f449-smoke.json`, `artifacts/release/staging-de2f449-browser-smoke.json` và `artifacts/release/staging-de2f449-qr-uat-realtime.json`.
+
+Trên `7641c2a`, demo và staging đều đạt HTTPS, đăng nhập, làm mới phiên và WebSocket. Lượt QR `DH-0031` trên demo kiểm tra gửi và hủy đợt chờ, xác nhận, chuyển bàn, giao món và thu hồi quyền khi đóng phiên. Nút **Mời khách qua QR** đã hiển thị mã trên bàn thử. Dữ liệu dùng riêng đã được dọn. Bằng chứng nằm tại `artifacts/release/demo-7641c2a-qr-uat-realtime.json` và `artifacts/release/demo-7641c2a-qr-button.json`.
 
 ## Thao tác nghiệm thu theo vai trò
 
