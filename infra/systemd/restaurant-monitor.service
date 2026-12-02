@@ -1,9 +1,13 @@
 [Unit]
 Description=Restaurant HTTPS disk memory and backup-age checks
+Wants=network-online.target
 After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 /usr/local/lib/restaurant/monitor.py
 EnvironmentFile=-/etc/restaurant/monitor.env
+RuntimeDirectory=restaurant-monitor
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 TimeoutStartSec=90
 UMask=0077

@@ -66,7 +66,9 @@ Cài hai unit `restaurant-backup.*` vào `/etc/systemd/system`, `systemctl daemo
 
 ## Giám sát, realtime, bảo mật và hiệu năng
 
-`monitor.py` kiểm disk >80%, RAM >90%, backup quá 26 giờ và HTTPS smoke. Cài `restaurant-monitor.*`; lỗi trả exit 1 và ghi journal. Có unit test kích hoạt từng ngưỡng, không lấp đầy đĩa thật. Cần nối trạng thái failed tới kênh cảnh báo nhóm bằng hệ thống được chủ repo cung cấp; hiện **chưa gửi thông báo ra ngoài**.
+`monitor.py` kiểm đĩa >80%, RAM >90%, bản sao lưu quá 26 giờ và HTTPS. Cài `restaurant-monitor.*` vào `/etc/systemd/system`, đặt `monitor.py` và `smoke.py` trong `/usr/local/lib/restaurant`, rồi chạy `sudo systemctl daemon-reload` và `sudo systemctl enable --now restaurant-monitor.timer`. Lỗi trả exit 1 và ghi journal.
+
+Để gửi cảnh báo, lưu URL webhook HTTPS của kênh nhóm trong file riêng `/etc/restaurant/monitor-webhook.url` do root sở hữu với quyền `0600`. Đặt `MONITOR_WEBHOOK_URL_FILE=/etc/restaurant/monitor-webhook.url` trong `/etc/restaurant/monitor.env`. Webhook phải nhận POST JSON có trường `text`. Service gửi khi danh sách lỗi thay đổi và khi hệ thống phục hồi. Nếu kênh nhận thất bại, lần kiểm tra tiếp theo sẽ thử lại. Kiểm tra bằng `sudo systemctl start restaurant-monitor.service` và `sudo journalctl -u restaurant-monitor.service`. Đối chiếu thông báo nhận được trong kênh nhóm khi diễn tập trên staging.
 
 `/hubs/` trong Nginx chuyển WebSocket Upgrade, không buffer, timeout 3600 giây. Trình duyệt đã xác thực và kết nối qua WebSocket trên staging `5f63861`. Runner của repo dùng một phiên Staff và duy trì 50 kết nối. Trong thư mục `web`, đặt `HAI_STAGING_CREDENTIAL_FILE` trỏ đến file tài khoản staging riêng rồi chạy:
 
