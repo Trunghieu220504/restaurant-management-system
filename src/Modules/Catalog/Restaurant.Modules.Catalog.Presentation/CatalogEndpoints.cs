@@ -40,10 +40,27 @@ public static class CatalogEndpoints
                 return Results.StatusCode(503);
             return Results.Redirect($"{url.AbsoluteUri.TrimEnd('/')}/menu/{itemId:N}/{name}");
         }).AllowAnonymous().WithName("CatalogPublicImage").WithTags("Catalog");
+        endpoints.MapGet("/api/public/menu-images/{itemId:guid}/{name}/content", async (Guid itemId, string name,
+            HttpResponse response, [FromServices] IMenuImages images, CancellationToken ct) =>
+        {
+            var content = await images.ReadLocalAsync(itemId, name, ct);
+            if (content is null) return Results.NotFound();
+            response.Headers.CacheControl = "public, max-age=86400, immutable";
+            return Results.File(content, "image/webp");
+        }).AllowAnonymous().WithName("CatalogPublicLocalImage").WithTags("Catalog")
+            .Produces<Stream>(200, "image/webp").Produces(404);
         manage.MapPost("/items/{itemId:guid}/image/upload", async (Guid itemId, ImageUploadRequest request, [FromServices] IMenuImages images, CancellationToken ct) =>
             Respond(await images.PrepareAsync(itemId, request, ct))).WithName("CatalogPrepareImage").Produces<ImageUpload>();
         manage.MapPut("/items/{itemId:guid}/image", async (Guid itemId, AttachImageRequest request, [FromServices] IMenuImages images, CancellationToken ct) =>
             Respond(await images.AttachAsync(itemId, request, ct))).WithName("CatalogAttachImage").Produces<string>();
+        manage.MapPut("/items/{itemId:guid}/image/content", async (Guid itemId, HttpRequest request,
+            [FromHeader(Name = "X-Menu-Item-Version")] string? version, [FromServices] IMenuImages images, CancellationToken ct) =>
+        {
+            if (!string.Equals(request.ContentType, "image/webp", StringComparison.OrdinalIgnoreCase))
+                return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            return Respond(await images.StoreLocalAsync(itemId, version, request.Body, ct));
+        }).WithName("CatalogStoreLocalImage").Accepts<Stream>("image/webp").Produces<string>()
+            .ProducesProblem(400).Produces(401).Produces(403).ProducesProblem(404).ProducesProblem(409).Produces(415);
         manage.MapPost("/groups", async (CreateMenuGroupRequest request, ICatalogMenu menu, CancellationToken ct) =>
                 Respond(await menu.CreateGroupAsync(request, ct), x => $"/api/catalog/groups/{x.Id}"))
             .WithName("CatalogCreateGroup").Produces<MenuGroupDto>(201).ProducesProblem(400).ProducesProblem(409);

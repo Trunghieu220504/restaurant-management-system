@@ -2,6 +2,8 @@ using System.Data.Common;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Modules.Catalog.Application;
 using Restaurant.Modules.Catalog.Contracts;
 using Restaurant.Modules.Catalog.Domain;
@@ -79,6 +81,45 @@ public sealed class CatalogServiceSqlServerTests : IAsyncLifetime
         Assert.Equal(15000L, topping.ExtraPrice);
         Assert.Equal(8, Convert.FromBase64String(item.Version).Length);
         Assert.Equal(8, Convert.FromBase64String(topping.Version).Length);
+    }
+
+    [SqlServerFact]
+    public async Task Image_upload_without_r2_survives_a_new_context_and_rejects_stale_replacement()
+    {
+        await SeedAsync();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Restaurant"] = connectionString
+        }).Build();
+        await using var services = new ServiceCollection().AddSingleton<IConfiguration>(config)
+            .AddCatalogModule().BuildServiceProvider();
+        var first = Convert.FromBase64String("UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoCAAIAAUAmJaACdLoB+AADsAD+5Yc/+px+ZX8yv9q7/5Ka/xtx2AAA");
+        var second = Convert.FromBase64String("UklGRjwAAABXRUJQVlA4IDAAAAAwAgCdASoCAAIAAUAmJaACdLoB+AH4AAToAAD+rhf/SaNU/H1YP/uP/1my/1+AAAA=");
+        MenuItemDto original;
+        string firstKey;
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var catalog = scope.ServiceProvider.GetRequiredService<ICatalogMenu>();
+            original = Assert.Single((await catalog.GetMenuAsync(default)).Items);
+            var images = scope.ServiceProvider.GetRequiredService<IMenuImages>();
+            Assert.Equal("catalog.image.unconfigured", (await images.PrepareAsync(original.Id, new(first.Length), default)).Error);
+            Assert.Equal(CatalogErrors.InputInvalid, (await images.StoreLocalAsync(original.Id, original.Version, new MemoryStream(new byte[64]), default)).Error);
+            firstKey = Ok(await images.StoreLocalAsync(original.Id, original.Version, new MemoryStream(first), default));
+            Assert.StartsWith($"db/menu/{original.Id:N}/", firstKey);
+        }
+
+        await using var reopened = services.CreateAsyncScope();
+        var currentCatalog = reopened.ServiceProvider.GetRequiredService<ICatalogMenu>();
+        var current = Assert.Single((await currentCatalog.GetMenuAsync(default)).Items);
+        var persisted = reopened.ServiceProvider.GetRequiredService<IMenuImages>();
+        Assert.Equal(firstKey, current.ImageObjectKey);
+        Assert.Equal(first, await persisted.ReadLocalAsync(original.Id, firstKey.Split('/')[^1], default));
+        Assert.Equal(firstKey, Ok(await persisted.StoreLocalAsync(original.Id, original.Version, new MemoryStream(first), default)));
+        Assert.Equal(CatalogErrors.ConcurrencyConflict, (await persisted.StoreLocalAsync(original.Id, original.Version, new MemoryStream(second), default)).Error);
+        var secondKey = Ok(await persisted.StoreLocalAsync(original.Id, current.Version, new MemoryStream(second), default));
+        Assert.NotEqual(firstKey, secondKey);
+        Assert.Null(await persisted.ReadLocalAsync(original.Id, firstKey.Split('/')[^1], default));
+        Assert.Equal(second, await persisted.ReadLocalAsync(original.Id, secondKey.Split('/')[^1], default));
     }
 
     [SqlServerFact]

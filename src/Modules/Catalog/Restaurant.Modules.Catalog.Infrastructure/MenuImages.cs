@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Amazon.S3;
 using Amazon.S3.Model;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Restaurant.Modules.Catalog.Application;
@@ -15,6 +16,7 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
 {
     private const int MaxBytes = 1024 * 1024;
     private const string MediaType = "image/webp";
+    private const string LocalPrefix = "db/menu/";
     private string? Bucket => configuration["MenuImages:Bucket"];
 
     private AmazonS3Client? Client()
@@ -69,9 +71,9 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
                 return CatalogResult<string>.Fail(CatalogErrors.InputInvalid);
             var bytes = new byte[(int)upload.ContentLength];
             await upload.ResponseStream.ReadExactlyAsync(bytes, ct);
-            if (!bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) || !bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8))
+            if (!IsWebP(bytes))
                 return CatalogResult<string>.Fail(CatalogErrors.InputInvalid);
-            var key = $"menu/{itemId:N}/{Convert.ToHexStringLower(SHA256.HashData(bytes))}.webp";
+            var key = $"menu/{itemId:N}/{FileName(bytes)}";
             if (item.AnhObjectKey == key) return CatalogResult<string>.Ok(key);
             if (!item.Version.SequenceEqual(version)) return CatalogResult<string>.Fail(CatalogErrors.ConcurrencyConflict);
             using var stream = new MemoryStream(bytes, writable: false);
@@ -85,6 +87,9 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
                 DisablePayloadSigning = true,
                 DisableDefaultChecksumValidation = true
             }, ct);
+            if (item.AnhObjectKey?.StartsWith(LocalPrefix, StringComparison.Ordinal) == true &&
+                await db.Set<MenuImageContent>().FindAsync([itemId], ct) is { } local)
+                db.Remove(local);
             item.AnhObjectKey = key;
             await db.SaveChangesAsync(ct);
             return CatalogResult<string>.Ok(key);
@@ -95,4 +100,52 @@ internal sealed class MenuImages(CatalogDbContext db, IConfiguration configurati
         }
         catch (DbUpdateConcurrencyException) { return CatalogResult<string>.Fail(CatalogErrors.ConcurrencyConflict); }
     }
+
+    public async Task<CatalogResult<string>> StoreLocalAsync(Guid itemId, string? version, Stream content, CancellationToken ct)
+    {
+        if (!CatalogRules.TryVersion(version, out var expected))
+            return CatalogResult<string>.Fail(CatalogErrors.InputInvalid);
+        var item = await db.Set<Mon>().SingleOrDefaultAsync(x => x.Id == itemId, ct);
+        if (item is null) return CatalogResult<string>.Fail(CatalogErrors.ItemNotFound);
+
+        var buffer = new byte[MaxBytes + 1];
+        var length = await content.ReadAtLeastAsync(buffer, buffer.Length, false, ct);
+        var bytes = buffer.AsSpan(0, length);
+        if (!IsWebP(bytes)) return CatalogResult<string>.Fail(CatalogErrors.InputInvalid);
+        var fileName = FileName(bytes);
+        var key = $"{LocalPrefix}{itemId:N}/{fileName}";
+        if (item.AnhObjectKey == key) return CatalogResult<string>.Ok(key);
+        if (!item.Version.SequenceEqual(expected)) return CatalogResult<string>.Fail(CatalogErrors.ConcurrencyConflict);
+
+        var row = await db.Set<MenuImageContent>().FindAsync([itemId], ct);
+        if (row is null)
+        {
+            row = new MenuImageContent { ItemId = itemId };
+            db.Add(row);
+        }
+        row.FileName = fileName;
+        row.Content = buffer[..length];
+        item.AnhObjectKey = key;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return CatalogResult<string>.Ok(key);
+        }
+        catch (DbUpdateConcurrencyException) { return CatalogResult<string>.Fail(CatalogErrors.ConcurrencyConflict); }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return CatalogResult<string>.Fail(CatalogErrors.ConcurrencyConflict);
+        }
+    }
+
+    public Task<byte[]?> ReadLocalAsync(Guid itemId, string fileName, CancellationToken ct) =>
+        db.Set<MenuImageContent>().AsNoTracking()
+            .Where(image => image.ItemId == itemId && image.FileName == fileName)
+            .Select(image => image.Content)
+            .SingleOrDefaultAsync(ct);
+
+    private static bool IsWebP(ReadOnlySpan<byte> bytes) => bytes.Length is >= 12 and <= MaxBytes &&
+        bytes[..4].SequenceEqual("RIFF"u8) && bytes.Slice(8, 4).SequenceEqual("WEBP"u8);
+
+    private static string FileName(ReadOnlySpan<byte> bytes) => $"{Convert.ToHexStringLower(SHA256.HashData(bytes))}.webp";
 }

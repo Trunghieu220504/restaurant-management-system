@@ -39,6 +39,12 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         mon.Property(x => x.AnhObjectKey).HasMaxLength(512);
         mon.ToTable(t => t.HasCheckConstraint("CK_Mon_Tram", "[Tram] IN ('BEP','BAR')"));
         mon.HasOne<NhomMon>().WithMany().HasForeignKey(x => x.NhomMonId).OnDelete(DeleteBehavior.Restrict);
+        var image = modelBuilder.Entity<MenuImageContent>();
+        image.ToTable("MonImageContent");
+        image.HasKey(x => x.ItemId);
+        image.Property(x => x.FileName).HasMaxLength(69).IsUnicode(false).IsRequired();
+        image.Property(x => x.Content).IsRequired();
+        image.HasOne<Mon>().WithOne().HasForeignKey<MenuImageContent>(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
         bienthe.Property(x => x.Ma).HasMaxLength(50).IsRequired();
         bienthe.HasIndex(x => new { x.MonId, x.Ma }).IsUnique();
         bienthe.HasOne<Mon>().WithMany().HasForeignKey(x => x.MonId).OnDelete(DeleteBehavior.Restrict);
@@ -70,4 +76,11 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         // Picks up the technical Outbox mapping in Messaging/.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CatalogDbContext).Assembly);
     }
+}
+
+internal sealed class MenuImageContent
+{
+    public Guid ItemId { get; init; }
+    public string FileName { get; set; } = "";
+    public byte[] Content { get; set; } = [];
 }

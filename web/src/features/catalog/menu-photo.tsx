@@ -5,7 +5,7 @@ import type { MenuItem } from "./api";
 import styles from "./catalog.module.css";
 
 export function MenuPhoto({ objectKey }: { objectKey?: string | null }) {
-    const match = /^menu\/([a-f0-9]{32})\/([a-f0-9]{64}\.webp)$/.exec(
+    const match = /^(db\/)?menu\/([a-f0-9]{32})\/([a-f0-9]{64}\.webp)$/.exec(
         objectKey ?? "",
     );
     if (!match) return null;
@@ -16,7 +16,7 @@ export function MenuPhoto({ objectKey }: { objectKey?: string | null }) {
             width={160}
             height={120}
             alt=""
-            src={`/api/public/menu-images/${match[1]}/${match[2]}`}
+            src={`/api/public/menu-images/${match[2]}/${match[3]}${match[1] ? "/content" : ""}`}
             className="aspect-[4/3] w-24 shrink-0 rounded-md object-cover"
         />
     );
@@ -72,24 +72,41 @@ export function PhotoUpload({
                 headers,
                 body: JSON.stringify({ bytes: blob.size }),
             });
-            if (!signed.ok)
-                throw Error(
-                    "Không thể cấp URL tải ảnh. Kiểm tra quyền và cấu hình R2.",
-                );
-            const { uploadId, uploadUrl } = await signed.json();
-            const put = await fetch(uploadUrl, {
-                method: "PUT",
-                credentials: "omit",
-                referrerPolicy: "no-referrer",
-                headers: { "Content-Type": "image/webp" },
-                body: blob,
-            });
-            if (!put.ok) throw Error("Tải lên R2 thất bại. Hãy chọn lại ảnh.");
-            const attach = await authFetch(path, {
-                method: "PUT",
-                headers,
-                body: JSON.stringify({ uploadId, version: item.version }),
-            });
+            let attach: Response;
+            if (signed.ok) {
+                const { uploadId, uploadUrl } = await signed.json();
+                const put = await fetch(uploadUrl, {
+                    method: "PUT",
+                    credentials: "omit",
+                    referrerPolicy: "no-referrer",
+                    headers: { "Content-Type": "image/webp" },
+                    body: blob,
+                });
+                if (!put.ok)
+                    throw Error("Tải lên R2 thất bại. Hãy chọn lại ảnh.");
+                attach = await authFetch(path, {
+                    method: "PUT",
+                    headers,
+                    body: JSON.stringify({ uploadId, version: item.version }),
+                });
+            } else {
+                const problem = await signed.json().catch(() => null);
+                if (
+                    signed.status !== 503 ||
+                    problem?.code !== "catalog.image.unconfigured"
+                )
+                    throw Error(
+                        "Không thể bắt đầu tải ảnh. Kiểm tra quyền rồi thử lại.",
+                    );
+                attach = await authFetch(path + "/content", {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "image/webp",
+                        "X-Menu-Item-Version": item.version,
+                    },
+                    body: blob,
+                });
+            }
             if (attach.status === 409) {
                 await refresh();
                 throw Error("Món đã thay đổi. Kiểm tra lại rồi chọn ảnh.");

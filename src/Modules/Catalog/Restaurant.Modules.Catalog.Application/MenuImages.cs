@@ -7,4 +7,6 @@ public interface IMenuImages
 {
     Task<CatalogResult<ImageUpload>> PrepareAsync(Guid itemId, ImageUploadRequest request, CancellationToken ct);
     Task<CatalogResult<string>> AttachAsync(Guid itemId, AttachImageRequest request, CancellationToken ct);
+    Task<CatalogResult<string>> StoreLocalAsync(Guid itemId, string? version, Stream content, CancellationToken ct);
+    Task<byte[]?> ReadLocalAsync(Guid itemId, string fileName, CancellationToken ct);
 }

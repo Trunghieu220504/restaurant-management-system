@@ -390,6 +390,26 @@ namespace Restaurant.Modules.Catalog.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Restaurant.Modules.Catalog.Infrastructure.Persistence.MenuImageContent", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(69)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(69)");
+
+                    b.HasKey("ItemId");
+
+                    b.ToTable("MonImageContent", "catalog");
+                });
+
             modelBuilder.Entity("Restaurant.Modules.Catalog.Domain.BienThe", b =>
                 {
                     b.HasOne("Restaurant.Modules.Catalog.Domain.Mon", null)
@@ -456,6 +476,15 @@ namespace Restaurant.Modules.Catalog.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("NhomTuyChonId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Restaurant.Modules.Catalog.Infrastructure.Persistence.MenuImageContent", b =>
+                {
+                    b.HasOne("Restaurant.Modules.Catalog.Domain.Mon", null)
+                        .WithOne()
+                        .HasForeignKey("Restaurant.Modules.Catalog.Infrastructure.Persistence.MenuImageContent", "ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618
