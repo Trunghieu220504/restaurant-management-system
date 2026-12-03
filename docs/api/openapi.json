@@ -4906,6 +4906,12 @@
                 "type": "string",
                 "format": "binary"
               }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
             }
           },
           "required": true
@@ -5031,6 +5037,12 @@
             "description": "OK",
             "content": {
               "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -9841,6 +9853,12 @@
           "bytes": {
             "type": "integer",
             "format": "int32"
+          },
+          "contentType": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -9873,6 +9891,12 @@
           },
           "version": {
             "type": "string"
+          },
+          "contentType": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

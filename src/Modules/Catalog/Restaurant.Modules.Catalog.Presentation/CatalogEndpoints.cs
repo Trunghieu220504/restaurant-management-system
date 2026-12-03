@@ -35,7 +35,7 @@ public static class CatalogEndpoints
             .WithDescription("Read-only public menu. If Authorization: Guest <session token> is supplied, the host requires an active Seating grant. Menu access alone never grants ordering rights. Responses are not cached.");
         endpoints.MapGet("/api/public/menu-images/{itemId:guid}/{name}", (Guid itemId, string name, Microsoft.Extensions.Configuration.IConfiguration config) =>
         {
-            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[0-9a-f]{64}\.webp\z")) return Results.NotFound();
+            if (MenuImageFormat.PublishedContentType(name) is null) return Results.NotFound();
             if (!Uri.TryCreate(config["MenuImages:PublicBaseUrl"], UriKind.Absolute, out var url) || url.Scheme != "https")
                 return Results.StatusCode(503);
             return Results.Redirect($"{url.AbsoluteUri.TrimEnd('/')}/menu/{itemId:N}/{name}");
@@ -43,12 +43,14 @@ public static class CatalogEndpoints
         endpoints.MapGet("/api/public/menu-images/{itemId:guid}/{name}/content", async (Guid itemId, string name,
             HttpResponse response, [FromServices] IMenuImages images, CancellationToken ct) =>
         {
+            var contentType = MenuImageFormat.PublishedContentType(name);
+            if (contentType is null) return Results.NotFound();
             var content = await images.ReadLocalAsync(itemId, name, ct);
             if (content is null) return Results.NotFound();
             response.Headers.CacheControl = "public, max-age=86400, immutable";
-            return Results.File(content, "image/webp");
+            return Results.File(content, contentType);
         }).AllowAnonymous().WithName("CatalogPublicLocalImage").WithTags("Catalog")
-            .Produces<Stream>(200, "image/webp").Produces(404);
+            .Produces<Stream>(200, MenuImageFormat.WebP, MenuImageFormat.Jpeg).Produces(404);
         manage.MapPost("/items/{itemId:guid}/image/upload", async (Guid itemId, ImageUploadRequest request, [FromServices] IMenuImages images, CancellationToken ct) =>
             Respond(await images.PrepareAsync(itemId, request, ct))).WithName("CatalogPrepareImage").Produces<ImageUpload>();
         manage.MapPut("/items/{itemId:guid}/image", async (Guid itemId, AttachImageRequest request, [FromServices] IMenuImages images, CancellationToken ct) =>
@@ -56,10 +58,10 @@ public static class CatalogEndpoints
         manage.MapPut("/items/{itemId:guid}/image/content", async (Guid itemId, HttpRequest request,
             [FromHeader(Name = "X-Menu-Item-Version")] string? version, [FromServices] IMenuImages images, CancellationToken ct) =>
         {
-            if (!string.Equals(request.ContentType, "image/webp", StringComparison.OrdinalIgnoreCase))
+            if (request.ContentType is not { } contentType || MenuImageFormat.Extension(contentType) is null)
                 return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
-            return Respond(await images.StoreLocalAsync(itemId, version, request.Body, ct));
-        }).WithName("CatalogStoreLocalImage").Accepts<Stream>("image/webp").Produces<string>()
+            return Respond(await images.StoreLocalAsync(itemId, version, request.Body, ct, contentType));
+        }).WithName("CatalogStoreLocalImage").Accepts<Stream>(MenuImageFormat.WebP, MenuImageFormat.Jpeg).Produces<string>()
             .ProducesProblem(400).Produces(401).Produces(403).ProducesProblem(404).ProducesProblem(409).Produces(415);
         manage.MapPost("/groups", async (CreateMenuGroupRequest request, ICatalogMenu menu, CancellationToken ct) =>
                 Respond(await menu.CreateGroupAsync(request, ct), x => $"/api/catalog/groups/{x.Id}"))

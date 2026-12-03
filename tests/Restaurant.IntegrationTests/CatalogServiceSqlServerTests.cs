@@ -95,6 +95,7 @@ public sealed class CatalogServiceSqlServerTests : IAsyncLifetime
             .AddCatalogModule().BuildServiceProvider();
         var first = Convert.FromBase64String("UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoCAAIAAUAmJaACdLoB+AADsAD+5Yc/+px+ZX8yv9q7/5Ka/xtx2AAA");
         var second = Convert.FromBase64String("UklGRjwAAABXRUJQVlA4IDAAAAAwAgCdASoCAAIAAUAmJaACdLoB+AH4AAToAAD+rhf/SaNU/H1YP/uP/1my/1+AAAA=");
+        var jpeg = Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJ/AB//Z");
         MenuItemDto original;
         string firstKey;
         await using (var scope = services.CreateAsyncScope())
@@ -116,10 +117,13 @@ public sealed class CatalogServiceSqlServerTests : IAsyncLifetime
         Assert.Equal(first, await persisted.ReadLocalAsync(original.Id, firstKey.Split('/')[^1], default));
         Assert.Equal(firstKey, Ok(await persisted.StoreLocalAsync(original.Id, original.Version, new MemoryStream(first), default)));
         Assert.Equal(CatalogErrors.ConcurrencyConflict, (await persisted.StoreLocalAsync(original.Id, original.Version, new MemoryStream(second), default)).Error);
-        var secondKey = Ok(await persisted.StoreLocalAsync(original.Id, current.Version, new MemoryStream(second), default));
+        Assert.Equal(CatalogErrors.InputInvalid, (await persisted.StoreLocalAsync(original.Id, current.Version,
+            new MemoryStream(jpeg), default)).Error);
+        var secondKey = Ok(await persisted.StoreLocalAsync(original.Id, current.Version, new MemoryStream(jpeg), default, MenuImageFormat.Jpeg));
         Assert.NotEqual(firstKey, secondKey);
+        Assert.EndsWith(".jpg", secondKey);
         Assert.Null(await persisted.ReadLocalAsync(original.Id, firstKey.Split('/')[^1], default));
-        Assert.Equal(second, await persisted.ReadLocalAsync(original.Id, secondKey.Split('/')[^1], default));
+        Assert.Equal(jpeg, await persisted.ReadLocalAsync(original.Id, secondKey.Split('/')[^1], default));
     }
 
     [SqlServerFact]

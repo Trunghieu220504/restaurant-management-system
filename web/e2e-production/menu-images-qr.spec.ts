@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { mockIdentity } from "./helpers/identity";
 import { mockPublicMenu } from "./helpers/public-menu";
 
@@ -49,8 +49,46 @@ for (const [status, code, message] of [
 test("manager uploads a resized WebP and staff and guest menus render the published image", async ({
     page,
 }) => {
+    await verifyMenuImageUpload(page, "image/webp", "r2");
+});
+
+test("manager uploads JPEG to SQL when the browser returns PNG for WebP and R2 is unavailable", async ({
+    page,
+}) => {
+    await verifyMenuImageUpload(page, "image/jpeg", "sql");
+});
+
+test("manager prepares and attaches a JPEG when R2 is configured", async ({
+    page,
+}) => {
+    await verifyMenuImageUpload(page, "image/jpeg", "r2");
+});
+
+async function verifyMenuImageUpload(
+    page: Page,
+    contentType: "image/webp" | "image/jpeg",
+    storage: "sql" | "r2",
+) {
+    if (contentType === "image/jpeg") {
+        await page.addInitScript(() => {
+            const encode = HTMLCanvasElement.prototype.toBlob;
+            HTMLCanvasElement.prototype.toBlob = function (
+                callback,
+                type,
+                quality,
+            ) {
+                encode.call(
+                    this,
+                    callback,
+                    type === "image/webp" ? "image/png" : type,
+                    quality,
+                );
+            };
+        });
+    }
     const id = "12345678-1234-1234-1234-123456789abc",
-        key = "menu/" + id.replaceAll("-", "") + "/" + "a".repeat(64) + ".webp";
+        extension = contentType === "image/jpeg" ? ".jpg" : ".webp",
+        key = `${storage === "sql" ? "db/" : ""}menu/${id.replaceAll("-", "")}/${"a".repeat(64)}${extension}`;
     let saved: string | null = null,
         bytes: Buffer | null = null;
     await mockIdentity(page, {
@@ -91,36 +129,63 @@ test("manager uploads a resized WebP and staff and guest menus render the publis
         r.fulfill({ json: { businessDayId: "day", soldOut: [] } }),
     );
     await page.route("**/api/sales/portions", (r) => r.fulfill({ json: [] }));
-    await page.route("**/image/upload", (r) =>
-        r.fulfill({
+    await page.route("**/image/upload", (r) => {
+        expect(r.request().postDataJSON().contentType).toBe(contentType);
+        if (storage === "sql") {
+            return r.fulfill({
+                status: 503,
+                json: { code: "catalog.image.unconfigured" },
+            });
+        }
+        return r.fulfill({
             json: {
                 uploadId: "temp",
                 uploadUrl: "https://test-bucket.example/upload",
             },
-        }),
-    );
-    await page.route("https://test-bucket.example/upload", async (r) => {
-        expect(await r.request().headerValue("authorization")).toBeNull();
-        expect(await r.request().headerValue("content-type")).toBe(
-            "image/webp",
-        );
-        bytes = r.request().postDataBuffer();
-        expect(bytes?.subarray(8, 12).toString()).toBe("WEBP");
-        return r.fulfill({
-            status: 200,
-            headers: { "Access-Control-Allow-Origin": "*" },
         });
     });
-    await page.route("**/items/*/image", (r) => {
-        expect(r.request().postDataJSON()).toEqual({
-            uploadId: "temp",
-            version: "AQ==",
+    if (storage === "sql") {
+        await page.route("**/items/*/image/content", async (r) => {
+            expect(await r.request().headerValue("x-menu-item-version")).toBe(
+                "AQ==",
+            );
+            expect(await r.request().headerValue("content-type")).toBe(
+                contentType,
+            );
+            bytes = r.request().postDataBuffer();
+            expect(bytes?.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+            saved = key;
+            return r.fulfill({ json: key });
         });
-        saved = key;
-        return r.fulfill({ json: key });
-    });
+    } else {
+        await page.route("https://test-bucket.example/upload", async (r) => {
+            expect(await r.request().headerValue("authorization")).toBeNull();
+            expect(await r.request().headerValue("content-type")).toBe(
+                contentType,
+            );
+            bytes = r.request().postDataBuffer();
+            if (contentType === "image/jpeg") {
+                expect(bytes?.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+            } else {
+                expect(bytes?.subarray(8, 12).toString()).toBe("WEBP");
+            }
+            return r.fulfill({
+                status: 200,
+                headers: { "Access-Control-Allow-Origin": "*" },
+            });
+        });
+        await page.route("**/items/*/image", (r) => {
+            expect(r.request().postDataJSON()).toEqual({
+                uploadId: "temp",
+                version: "AQ==",
+                contentType,
+            });
+            saved = key;
+            return r.fulfill({ json: key });
+        });
+    }
     await page.route("**/api/public/menu-images/**", (r) =>
-        r.fulfill({ contentType: "image/webp", body: bytes! }),
+        r.fulfill({ contentType, body: bytes! }),
     );
     await mockPublicMenu(page, () => saved);
     await page.goto("/menu");
@@ -147,4 +212,4 @@ test("manager uploads a resized WebP and staff and guest menus render the publis
             )
             .toBe(960);
     }
-});
+}

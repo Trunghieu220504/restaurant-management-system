@@ -4001,6 +4001,7 @@ export interface components {
         ImageUploadRequest: {
             /** Format: int32 */
             bytes: number;
+            contentType?: null | string;
         };
         ImageUpload: {
             /** Format: uuid */
@@ -4011,6 +4012,7 @@ export interface components {
             /** Format: uuid */
             uploadId: string;
             version: string;
+            contentType?: null | string;
         };
         GuestInvite: {
             tableCode: string;
@@ -7235,6 +7237,7 @@ export interface operations {
         requestBody: {
             content: {
                 "image/webp": string;
+                "image/jpeg": string;
             };
         };
         responses: {
@@ -7351,6 +7354,7 @@ export interface operations {
                 };
                 content: {
                     "image/webp": string;
+                    "image/jpeg": string;
                 };
             };
             /** @description Not Found */
