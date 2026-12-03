@@ -66,6 +66,39 @@ public sealed class BillingRefundReviewSqlServerTests : DayLedgerSqlFixture
     }
 
     [SqlServerFact]
+    public async Task Legacy_approval_reference_cannot_confirm_a_bank_refund()
+    {
+        await using var scope = services!.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        var db = provider.GetRequiredService<BillingDbContext>();
+        var ledger = provider.GetRequiredService<IBillingLedger>();
+        var invoice = new HoaDon { DonHangId = 43, MaHoaDon = "HD43", NgayBanLapId = day, TaoLuc = DateTime.UtcNow };
+        db.Add(invoice);
+        await db.SaveChangesAsync();
+        db.Add(new DongHoaDon { HoaDonId = invoice.Id, ChiTietDonId = 43, TenMonChot = "Tea", ThanhTienGoc = 100 });
+        await db.SaveChangesAsync();
+        var payment = await ledger.CollectAsync(invoice.Id, new(day, "CHUYEN_KHOAN", 100, null, "IN-43"), actor, Guid.NewGuid(), default);
+        Assert.Null(payment.Error);
+        Assert.Null((await ledger.DecideAsync(invoice.Id, payment.ResourceId!.Value, new(day), true, actor, Guid.NewGuid(), default)).Error);
+        var request = await ledger.RequestRefundAsync(payment.ResourceId.Value, new(day, 60, "Partial refund"), actor, Guid.NewGuid(), default);
+        Assert.Null(request.Error);
+        var refund = request.ResourceId!.Value;
+        Task<MoneyResult> Change(RefundAction action, string? reference = null) =>
+            ledger.ChangeRefundAsync(refund, action, new(day, reference), actor, Guid.NewGuid(), default);
+
+        Assert.Null((await Change(RefundAction.Approve)).Error);
+        // Older releases allowed the review request to store this value before any payout attempt.
+        await db.Set<HoanTien>().Where(r => r.Id == refund)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.MaChiTra, "APPROVAL-NOTE"));
+        Assert.Equal("billing.input.invalid", (await Change(RefundAction.Success)).Error);
+        Assert.Null((await Change(RefundAction.Unknown)).Error);
+        Assert.Null(Assert.Single(await ledger.RefundsAsync(invoice.Id, default)).Reference);
+        Assert.Equal("billing.input.invalid", (await Change(RefundAction.ConfirmPaid)).Error);
+        Assert.Null((await Change(RefundAction.ConfirmPaid, "BANK-43")).Error);
+        Assert.Equal("BANK-43", Assert.Single(await ledger.RefundsAsync(invoice.Id, default)).Reference);
+    }
+
+    [SqlServerFact]
     public async Task Refund_approval_does_not_record_a_bank_payout_reference()
     {
         await using var scope = services!.CreateAsyncScope();

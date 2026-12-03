@@ -227,14 +227,22 @@ public sealed class InventoryService(InventoryDbContext db, IInventoryDayGate da
         return new(header.Id);
     }
 
-    public Task<StockResult> TransitionAsync(long id, Guid day, bool post, CancellationToken ct) => WriteAsync(day, async () =>
+    public async Task<StockResult> TransitionAsync(long id, Guid day, bool post, CancellationToken ct)
     {
-        var row = await db.Set<PhieuNhap>().FromSqlInterpolated($"SELECT * FROM inventory.PhieuNhap WITH (UPDLOCK,HOLDLOCK) WHERE Id={id}").SingleOrDefaultAsync(ct);
-        if (row is null || row.NgayBanId != day) return Fail(Missing);
         var status = post ? "HIEU_LUC" : "HUY";
-        if (row.TrangThai == status) return new(id);
-        if (row.TrangThai != "NHAP") return Fail("inventory.purchase.invalid_transition");
-        row.TrangThai = status;
-        return new(id);
-    }, ct);
+        var result = await WriteAsync(day, async () =>
+        {
+            var row = await db.Set<PhieuNhap>().FromSqlInterpolated($"SELECT * FROM inventory.PhieuNhap WITH (UPDLOCK,HOLDLOCK) WHERE Id={id}").SingleOrDefaultAsync(ct);
+            if (row is null || row.NgayBanId != day) return Fail(Missing);
+            if (row.TrangThai == status) return new(id);
+            if (row.TrangThai != "NHAP") return Fail("inventory.purchase.invalid_transition");
+            row.TrangThai = status;
+            return new(id);
+        }, ct);
+
+        if (result.Error == "salesday.day.not_open" && day != Guid.Empty &&
+            await db.Set<PhieuNhap>().AnyAsync(p => p.Id == id && p.NgayBanId == day && p.TrangThai == status, ct))
+            return new(id);
+        return result;
+    }
 }

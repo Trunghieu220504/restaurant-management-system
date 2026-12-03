@@ -39,8 +39,13 @@ public static class SalesDayEndpoints
             .RequireAuthorization(p => p.RequireClaim("permission", "salesday.manage"))
             .Produces<IReadOnlyList<Restaurant.Modules.SalesDay.Domain.DaySnapshot>>();
         closing.MapGet("/settlement-preview", async (Guid dayId, IDaySettlement service, CancellationToken ct) =>
-            await service.PreviewAsync(dayId, ct) is { } view ? Results.Ok(view) : Problem("salesday.active_day.not_found", 404))
-            .Produces<SettlementPreview>();
+        {
+            try
+            {
+                return await service.PreviewAsync(dayId, ct) is { } view ? Results.Ok(view) : Problem("salesday.active_day.not_found", 404);
+            }
+            catch (TimeoutException) { return Problem("salesday.close.busy", 409); }
+        }).Produces<SettlementPreview>().ProducesProblem(404).ProducesProblem(409);
         closing.MapGet("/snapshot", async (Guid dayId, IDaySettlement service, CancellationToken ct) =>
             await service.SnapshotAsync(dayId, ct) is { } view ? Results.Ok(view) : Problem("salesday.snapshot.not_found", 404))
             .Produces<Restaurant.Modules.SalesDay.Domain.DaySnapshot>();

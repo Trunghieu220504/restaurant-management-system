@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Api.Modules;
 using Restaurant.Modules.Catalog.Application;
 using Restaurant.Modules.Catalog.Contracts;
+using Restaurant.Modules.Catalog.Domain;
 using Restaurant.Modules.Catalog.Infrastructure.Persistence;
 using Restaurant.Modules.SalesDay.Domain;
 using Restaurant.Modules.SalesDay.Infrastructure.Persistence;
@@ -95,6 +96,37 @@ public sealed class CatalogAvailabilityEventsSqlServerTests : IAsyncLifetime
         await days.Days.ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, "DA_CHOT").SetProperty(x => x.ActiveSlot, (int?)null));
         Assert.Equal("salesday.day.not_open", await availability.SetAsync(new(day, "ITEM", item, true), actor, default));
         Assert.Equal(expected, await CountEventsAsync(db));
+    }
+
+    [SqlServerFact]
+    public async Task Replaying_a_flag_keeps_the_actor_and_version_of_the_real_change()
+    {
+        var (item, variant, topping, option) = await CreateMenuAsync();
+        await using var scope = services.CreateAsyncScope();
+        var availability = scope.ServiceProvider.GetRequiredService<IMenuAvailability>();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var retryActor = Guid.NewGuid();
+        var targets = new[] { ("ITEM", item), ("VARIANT", variant), ("TOPPING", topping), ("OPTION", option) };
+        foreach (var (kind, target) in targets)
+            Assert.Null(await availability.SetAsync(new(day, kind, target, false), retryActor, default));
+        Assert.Equal(0, await db.Set<HetMon>().CountAsync());
+        Assert.Equal(0, await db.Set<HetBienThe>().CountAsync());
+        Assert.Equal(0, await db.Set<HetTuyChon>().CountAsync());
+
+        foreach (var (kind, target) in targets)
+        {
+            Assert.Null(await availability.SetAsync(new(day, kind, target, true), actor, default));
+            Assert.Null(await availability.SetAsync(new(day, kind, target, true), retryActor, default));
+        }
+        var itemFlag = await db.Set<HetMon>().AsNoTracking().SingleAsync();
+        var variantFlag = await db.Set<HetBienThe>().AsNoTracking().SingleAsync();
+        var choiceFlags = await db.Set<HetTuyChon>().AsNoTracking().ToListAsync();
+        Assert.Equal(actor, itemFlag.NguoiCapNhatId);
+        Assert.Equal(actor, variantFlag.NguoiCapNhatId);
+        Assert.All(choiceFlags, flag => Assert.Equal(actor, flag.NguoiCapNhatId));
+        Assert.Equal(4, await CountEventsAsync(db));
+        var last = await LastEventAsync(db);
+        Assert.Equal(Rowversion(last), BinaryPrimitives.ReadUInt64BigEndian(choiceFlags.Single(flag => flag.TuyChonId == option).Version));
     }
 
     [SqlServerFact]
