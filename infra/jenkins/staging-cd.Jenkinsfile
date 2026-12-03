@@ -14,8 +14,18 @@ pipeline {
             steps {
                 script {
                     if (params.RELEASE_REVISION && !(params.RELEASE_REVISION ==~ /[0-9a-f]{40}/)) { error('Invalid revision') }
-                    checkout([$class:'GitSCM', branches:[[name:params.RELEASE_REVISION ?: '*/develop']],
+                    // Keep SCM polling on develop even when the build uses an approved SHA.
+                    checkout([$class:'GitSCM', branches:[[name:'*/develop']],
                       userRemoteConfigs:[[url:'https://github.com/Trunghieu220504/restaurant-management-system.git']]])
+                    if (params.RELEASE_REVISION) {
+                        sh '''
+                            set -eu
+                            if ! git cat-file -e "$RELEASE_REVISION^{commit}"; then
+                                git fetch --no-tags origin "$RELEASE_REVISION"
+                            fi
+                            git checkout --detach "$RELEASE_REVISION"
+                        '''
+                    }
                 }
                 sh 'git rev-parse HEAD > release-revision.txt'
             }

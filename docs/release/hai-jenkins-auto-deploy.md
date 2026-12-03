@@ -4,6 +4,8 @@ Jenkins controller hiện có được giữ nguyên và đặt restart `unless-
 
 Job tin cậy: `restaurant-deployment/staging`, pipeline nguồn `infra/jenkins/staging-cd.Jenkinsfile`. Job poll develop mỗi 5 phút sau lần chạy đầu. Tham số RELEASE_REVISION rỗng lấy develop; SHA cụ thể chỉ được server chấp nhận nếu đang là develop hoặc có trong approved-revisions root-owned.
 
+Jenkins đăng ký `develop` làm nguồn theo dõi cho cả lượt tự động và lượt thủ công. Khi có `RELEASE_REVISION`, workspace mới chuyển sang SHA đó sau bước checkout của Jenkins. File `release-revision.txt` ghi SHA thực tế được kiểm thử và gửi lên VPS.
+
 Thứ tự: checkout → full SQL/backend → frontend lint/format/unit/build → dependency/secret checks → migration → build image cùng SHA → archive → SSH upload → VPS preflight/backup/restore/migration/probe/apply/rollback → HTTPS smoke. Không nhận submit PR/fork làm nguồn deploy.
 
 Credential SSH `restaurant-ci-deploy` nằm riêng trong folder này, không gắn vào job multibranch kiểm thử. Khóa mới chỉ nhận `upload <sha>` và `deploy <sha>` qua forced command, cấm shell/SFTP/forwarding. Known_hosts lấy từ host key đã xác minh của tài khoản local. Không chứa mật khẩu sudo trong Jenkins.
