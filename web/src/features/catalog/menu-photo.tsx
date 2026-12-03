@@ -49,7 +49,9 @@ async function thumbnail(file: File): Promise<Blob> {
         const image = document.createElement("img");
         image.src = url;
         await image.decode().catch(() => {
-            throw Error("Không đọc được ảnh. Hãy chọn tệp JPEG, PNG hoặc WebP.");
+            throw Error(
+                "Không đọc được ảnh. Hãy chọn tệp JPEG, PNG hoặc WebP.",
+            );
         });
         const scale = Math.min(
             1,

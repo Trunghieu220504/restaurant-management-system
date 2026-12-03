@@ -153,7 +153,9 @@ async function verifyMenuImageUpload(
                 contentType,
             );
             bytes = r.request().postDataBuffer();
-            expect(bytes?.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+            expect(bytes?.subarray(0, 3)).toEqual(
+                Buffer.from([0xff, 0xd8, 0xff]),
+            );
             saved = key;
             return r.fulfill({ json: key });
         });
@@ -165,7 +167,9 @@ async function verifyMenuImageUpload(
             );
             bytes = r.request().postDataBuffer();
             if (contentType === "image/jpeg") {
-                expect(bytes?.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+                expect(bytes?.subarray(0, 3)).toEqual(
+                    Buffer.from([0xff, 0xd8, 0xff]),
+                );
             } else {
                 expect(bytes?.subarray(8, 12).toString()).toBe("WEBP");
             }
