@@ -1,5 +1,6 @@
 import type { InputHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
+import { ValidatedInput } from "./validated-control";
 
 function Input({
     className,
@@ -7,7 +8,7 @@ function Input({
     ...props
 }: InputHTMLAttributes<HTMLInputElement>) {
     return (
-        <input
+        <ValidatedInput
             data-slot="input"
             type={type}
             className={cn(

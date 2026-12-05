@@ -72,6 +72,7 @@ Các endpoint quản lý tài khoản (mục 5) có trường `code`; các endpo
 
 Hành vi cần biết:
 - `/logout` chỉ thu hồi **phiên hiện tại**. `/change-password` thu hồi **mọi phiên** của tài khoản (cả phiên đang đổi): sau khi đổi, frontend phải đưa người dùng về đăng nhập lại.
+- Gửi thêm `newUserName` ở `/change-password` để đổi tên đăng nhập cùng lúc. Cần mật khẩu hiện tại. Tên trùng bị từ chối và giao dịch hoàn tác, gồm cả thay đổi mật khẩu. ID tài khoản, vai trò và lịch sử nghiệp vụ dùng cùng ID.
 - Phiên được kiểm trong cơ sở dữ liệu ở mỗi request, nên token bị thu hồi sẽ bị từ chối ngay dù chưa hết 15 phút.
 - Refresh cho phép cấp access token mới sau 15 phút; cookie hết hạn tuyệt đối 7 ngày sau đăng nhập.
 

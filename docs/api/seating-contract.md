@@ -58,9 +58,9 @@ còn bảng trạng thái bàn và mở, chuyển, đóng phiên dùng được 
 | `seating.table.occupied` | 409 | Bàn đã có phiên đang mở (mở hoặc chuyển tới bàn không trống). |
 | `seating.table.in_use` | 409 | Lưu trữ bàn đang có phiên mở. |
 | `seating.session.closed` | 409 | Phiên đã đóng. |
-| `seating.session.open_orders` | 409 | Đóng phiên khi còn order mở. **Chưa xảy ra** cho đến khi Sales API cài `ISessionClosureGuard` (HIE-3.1). |
+| `seating.session.open_orders` | 409 | Đóng phiên khi còn đơn mở (Host cài `ISessionClosureGuard` bằng cách kiểm tra đơn của Sales). |
 | `seating.concurrency.conflict` | 409 | `version` đã cũ. |
 | `seating.idempotency.conflict` | 409 | Cùng khóa, khác nội dung. |
 | `salesday.day.not_open` | 409 | Không có ngày bán đang mở. |
 
-Danh sách khai báo trong `SeatingErrors` (`SeatingContracts.cs`); khi thêm mã mới phải cập nhật bảng này.
+Danh sách khai báo trong `SeatingErrors` (`SeatingContracts.cs`); bảng gộp mọi module, gồm mã QR của khách, ở [error-codes.md](error-codes.md#2-seating). Khi thêm mã mới phải cập nhật cả hai.

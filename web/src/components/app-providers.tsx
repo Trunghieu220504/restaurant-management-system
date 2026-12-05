@@ -1,14 +1,12 @@
 "use client";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { AuthProvider } from "./auth/auth-provider";
-import { RestaurantProvider } from "@/lib/store/restaurant-context";
+
+const StaffProviders = dynamic(() => import("./staff-providers"));
+
 export function AppProviders({ children }: { children: ReactNode }) {
     const path = usePathname();
     if (path === "/guest" || path.startsWith("/guest/")) return children;
-    return (
-        <AuthProvider>
-            <RestaurantProvider>{children}</RestaurantProvider>
-        </AuthProvider>
-    );
+    return <StaffProviders>{children}</StaffProviders>;
 }

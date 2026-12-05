@@ -67,5 +67,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         hettuychon.HasKey(x => new { x.NgayBanId, x.TuyChonId });
         hettuychon.HasOne<TuyChon>().WithMany().HasForeignKey(x => x.TuyChonId).OnDelete(DeleteBehavior.Restrict);
         hettuychon.Property(x => x.Version).IsRowVersion();
+        // Picks up the technical Outbox mapping in Messaging/.
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(CatalogDbContext).Assembly);
     }
 }

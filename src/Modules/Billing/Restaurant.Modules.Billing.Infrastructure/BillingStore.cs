@@ -37,24 +37,31 @@ internal static class BillingStore
         var rows = await db.Set<DongHoaDon>().AsNoTracking().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
             .ToListAsync(ct);
         var lines = rows.Select(x => new BillLine(x.ChiTietDonId, Description(x), x.ThanhTienGoc)).ToArray();
-        var payments = await db.Set<ThanhToan>().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
+        // Lock-based READ COMMITTED can otherwise scan another invoice's uncommitted payment to satisfy the ordering.
+        // Seek the existing invoice index so this read stays on the invoice already locked by the caller.
+        var invoicePayments = db.Set<ThanhToan>().FromSqlInterpolated($"""
+            SELECT * FROM billing.ThanhToan WITH (FORCESEEK (IX_ThanhToan_HoaDonId (HoaDonId))) WHERE HoaDonId = {id}
+            """);
+        var payments = await invoicePayments.OrderBy(x => x.Id)
             .Select(x => new BillPayment(x.Id, x.PhuongThuc, x.SoTien, x.TienKhachDua, x.TienThua, x.MaThamChieuNganHang, x.TrangThai,
                 x.NgayBanId, x.NguoiThuId, x.TaoLuc, x.XacNhanLuc)).ToListAsync(ct);
         var waivers = await db.Set<MienThu>().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
             .Select(x => new BillWaiver(x.Id, x.SoTien, x.LyDo, x.NgayBanId, x.NguoiDuyetId, x.TaoLuc)).ToListAsync(ct);
         var documents = await db.Set<ChungTu>().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
             .Select(x => new BillDocument(x.Id, x.SoChungTu, x.Loai, x.TaoLuc)).ToListAsync(ct);
-        var adjustments = await db.Set<DieuChinhNghiaVu>().Where(x => x.HoaDonId == id).SumAsync(x => x.SoTien, ct);
+        var adjustments = await db.Set<DieuChinhNghiaVu>().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
+            .Select(x => new BillAdjustment(x.Id, x.SoTien, x.LyDo, x.NgayBanId, x.NguoiDuyetId, x.TaoLuc)).ToListAsync(ct);
         var refunds = await (from refund in db.Set<HoanTien>()
-                             join payment in db.Set<ThanhToan>() on refund.ThanhToanId equals payment.Id
-                             where payment.HoaDonId == id && refund.TrangThai == "THANH_CONG"
+                             join payment in invoicePayments on refund.ThanhToanId equals payment.Id
+                             where refund.TrangThai == "THANH_CONG"
                              select refund.SoTien).SumAsync(ct);
-        var obligation = Math.Max(0, lines.Sum(x => x.Amount) + adjustments - waivers.Sum(x => x.Amount));
+        var obligation = Math.Max(0, lines.Sum(x => x.Amount) + adjustments.Sum(x => x.Amount) - waivers.Sum(x => x.Amount));
         var net = payments.Where(x => x.Status == "THANH_CONG").Sum(x => x.Amount) - refunds;
         var due = Math.Max(0, obligation - net);
         var reserved = payments.Where(x => x.Status == "CHO_XAC_NHAN").Sum(x => x.Amount);
         return new(id, invoice.DonHangId, invoice.MaHoaDon, invoice.NgayBanLapId, obligation, net, due,
-            reserved, Math.Max(0, due - reserved), lines, payments, waivers, documents);
+            reserved, Math.Max(0, due - reserved), lines, payments, waivers, documents)
+        { Adjustments = adjustments };
     }
 
     internal static async Task AddDocumentAsync(BillingDbContext db, HoaDon invoice, ThanhToan? payment,

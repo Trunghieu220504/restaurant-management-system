@@ -1,3 +1,4 @@
+import { mockPublicMenu } from "./helpers/public-menu";
 import { expect, test } from "@playwright/test";
 import { mockIdentity } from "./helpers/identity";
 
@@ -18,7 +19,9 @@ test("dashboard switches navigation when the window resizes", async ({
     await expect(mobileTabs).toBeVisible();
     await expect(sidebar).toBeHidden();
     await menu.click();
-    await expect(sidebar).toBeVisible();
+    await expect(
+        page.getByRole("navigation", { name: "Menu di động", exact: true }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Đóng menu" }).press("Enter");
 
     for (const width of [960, 1366]) {
@@ -43,6 +46,7 @@ test("QR menu uses multiple columns on laptop and keeps the cart on resize", asy
     page,
 }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
+    await mockPublicMenu(page);
     await page.goto("/guest?table=T04");
     const dishes = page
         .getByRole("region", { name: "Thực đơn" })
@@ -61,8 +65,8 @@ test("QR menu uses multiple columns on laptop and keeps the cart on resize", asy
     await page.setViewportSize({ width: 320, height: 640 });
     const mobileFirst = await dishes.first().boundingBox();
     const mobileSecond = await dishes.nth(1).boundingBox();
-    expect(mobileSecond!.x).toBe(mobileFirst!.x);
-    expect(mobileSecond!.y).toBeGreaterThan(mobileFirst!.y);
+    expect(mobileSecond!.x).toBeGreaterThan(mobileFirst!.x);
+    expect(mobileSecond!.y).toBe(mobileFirst!.y);
     await expect(submit).toBeInViewport();
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),

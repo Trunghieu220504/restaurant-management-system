@@ -26,6 +26,14 @@ services:
       Jwt__Issuer: ${JWT_ISSUER:-restaurant-api}
       Jwt__Audience: ${JWT_AUDIENCE:-restaurant-web}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT signing key}
+      # Dispatcher outbox: bắt buộc bật để xác nhận đợt món tạo phiếu bếp/bar và đẩy realtime.
+      Outbox__Enabled: ${OUTBOX_ENABLED:-true}
+      Outbox__PollSeconds: ${OUTBOX_POLL_SECONDS:-1}
+      MenuImages__AccountId: ${MenuImages__AccountId:-}
+      MenuImages__Bucket: ${MenuImages__Bucket:-}
+      MenuImages__PublicBaseUrl: ${MenuImages__PublicBaseUrl:-}
+      MenuImages__AccessKeyId: ${MenuImages__AccessKeyId:-}
+      MenuImages__SecretAccessKey: ${MenuImages__SecretAccessKey:-}
     depends_on: [sqlserver]
     expose: ["8080"]
     healthcheck:

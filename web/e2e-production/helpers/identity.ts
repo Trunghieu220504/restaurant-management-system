@@ -70,5 +70,8 @@ export async function mockIdentity(
     await page.route("**/api/salesday/current", (route) =>
         route.fulfill({ json: null }),
     );
+    await page.route(/\/api\/sales\/orders\/?\?/, (route) =>
+        route.fulfill({ json: { items: [], total: 0 } }),
+    );
     return state;
 }

@@ -3,30 +3,42 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Eye, EyeOff, QrCode, UtensilsCrossed } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { User, Lock, Eye, EyeOff, AlertCircle, QrCode } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+    homeForPermissions,
+    safeReturnPath,
+} from "@/lib/auth/route-permissions";
 
 export default function LoginPage() {
     const router = useRouter();
     const { login } = useAuth();
-    const [phone, setPhone] = useState("");
+    const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [showRecovery, setShowRecovery] = useState(false);
+    const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
+    async function submit(event: React.FormEvent) {
+        event.preventDefault();
         if (loading) return;
-        setError(null);
         setLoading(true);
-
+        setError("");
         try {
-            // Map phone to backend user or use standard username
-            const username = phone;
-            await login(username, password);
-            // Chuyển sang màn hình Chọn / Quản lý Cửa hàng theo đúng sơ đồ luồng
-            router.push("/sales-day");
+            const account = await login(username.trim(), password);
+            const can = (permission: string) =>
+                account.permissions.includes(permission) &&
+                (permission !== "reporting.read" ||
+                    account.roles.includes("Manager"));
+            const params = new URLSearchParams(window.location.search);
+            router.replace(
+                safeReturnPath(
+                    params.get("returnUrl") ?? params.get("next"),
+                    can,
+                ) ?? homeForPermissions(can),
+            );
         } catch {
             setError(
                 "Đăng nhập thất bại. Kiểm tra tài khoản, mật khẩu hoặc thử lại sau.",
@@ -34,130 +46,141 @@ export default function LoginPage() {
         } finally {
             setLoading(false);
         }
-    };
-
+    }
     return (
-        <div className="min-h-dvh bg-muted flex flex-col items-center justify-center px-5 py-8">
-            {/* Soft Pink Background Decorative Circles from Design */}
-
-            {/* Main Container */}
-            <div className="relative z-10 mx-auto w-full max-w-sm space-y-6 sm:max-w-md sm:rounded-2xl sm:border sm:bg-card sm:p-8 sm:shadow-sm">
-                {/* Title matching design */}
-                <div className="text-center pt-4">
-                    <h1 className="text-2xl font-semibold text-foreground">
-                        Đăng nhập
-                    </h1>
-                </div>
-
-                {/* Error notification */}
-                {error && (
-                    <div
-                        role="alert"
-                        className="bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-2xl flex items-center gap-2"
-                    >
-                        <AlertCircle
-                            size={16}
-                            className="shrink-0 text-red-500"
+        <main className="login-page">
+            <section className="login-brand" aria-label="Restaurant OS">
+                <UtensilsCrossed aria-hidden="true" size={42} />
+                <h2>Restaurant OS</h2>
+                <p>Quản lý vận hành nhà hàng</p>
+            </section>
+            <div className="login-form w-full space-y-7">
+                <header className="space-y-3 text-center">
+                    <p className="flex items-center justify-center gap-2 font-semibold">
+                        <UtensilsCrossed
+                            aria-hidden="true"
+                            className="size-8 rounded-md bg-primary p-1.5 text-white"
                         />
-                        <span>{error}</span>
-                    </div>
-                )}
-
-                {/* Form matching uploaded mockup image */}
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    {/* Phone input */}
-                    <div className="relative">
-                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
-                            <User size={20} className="stroke-[1.75]" />
-                        </div>
-                        <input
-                            type="text"
+                        Restaurant OS
+                    </p>
+                    <h1 className="text-2xl font-semibold">Đăng nhập</h1>
+                    <p className="text-sm text-muted-foreground">
+                        Tài khoản nhân viên nhà hàng
+                    </p>
+                </header>
+                <form
+                    onSubmit={submit}
+                    className="space-y-4"
+                    aria-busy={loading}
+                >
+                    <div className="grid gap-2">
+                        <label
+                            htmlFor="username"
+                            className="text-sm font-semibold"
+                        >
+                            Tài khoản
+                        </label>
+                        <Input
+                            id="username"
+                            className="text-base"
                             required
-                            value={phone}
-                            aria-label="Tài khoản"
                             autoComplete="username"
                             maxLength={256}
+                            value={username}
                             disabled={loading}
-                            onChange={(e) => setPhone(e.target.value)}
-                            placeholder="Tài khoản"
-                            className="w-full pl-12 pr-4 py-3.5 bg-gray-100/90 text-gray-800 placeholder-gray-400 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-rose-400 focus:bg-white transition-all shadow-inner/10"
-                        />
-                    </div>
-
-                    {/* Password input */}
-                    <div className="relative">
-                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
-                            <Lock size={20} className="stroke-[1.75]" />
-                        </div>
-                        <input
-                            type={showPassword ? "text" : "password"}
-                            required
-                            value={password}
-                            aria-label="Mật khẩu"
-                            autoComplete="current-password"
-                            maxLength={1024}
-                            disabled={loading}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="Mật khẩu"
-                            className="w-full pl-12 pr-12 py-3.5 bg-gray-100/90 text-gray-800 placeholder-gray-400 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-rose-400 focus:bg-white transition-all shadow-inner/10"
-                        />
-                        <button
-                            type="button"
-                            onClick={() => setShowPassword(!showPassword)}
-                            className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground"
-                        >
-                            {showPassword ? (
-                                <EyeOff size={18} />
-                            ) : (
-                                <Eye size={18} />
-                            )}
-                        </button>
-                    </div>
-
-                    {/* Forgot password link */}
-                    <div className="flex justify-end pt-0.5">
-                        <button
-                            type="button"
-                            onClick={() =>
-                                alert(
-                                    "Chức năng khôi phục mật khẩu qua SMS OTP đang được kết nối.",
-                                )
+                            onChange={(event) =>
+                                setUsername(event.target.value)
                             }
-                            className="text-xs text-rose-500/90 hover:text-rose-600 font-normal transition-colors"
-                        >
-                            Bạn quên mật khẩu?
-                        </button>
-                    </div>
-
-                    {/* Red gradient submit button */}
-                    <div className="pt-2">
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full py-3.5 bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-medium text-base rounded-2xl shadow-lg shadow-red-500/30 active:scale-[0.99] transition-all disabled:opacity-60"
-                        >
-                            {loading ? "Đang xử lý..." : "Đăng nhập"}
-                        </button>
-                    </div>
-                </form>
-
-                {/* QR Customer Direct Access banner */}
-                <div className="pt-2">
-                    <Link
-                        href="/guest?table=T04"
-                        className="flex items-center justify-center gap-2 p-3 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-200/80 text-xs text-slate-700 font-medium transition-colors group"
-                    >
-                        <QrCode
-                            size={16}
-                            className="text-rose-500 group-hover:scale-110 transition-transform"
                         />
-                        <span>
-                            Trải nghiệm Khách quét mã QR tại bàn (Không cần đăng
-                            nhập)
-                        </span>
-                    </Link>
-                </div>
+                    </div>
+                    <div className="grid gap-2">
+                        <label
+                            htmlFor="password"
+                            className="text-sm font-semibold"
+                        >
+                            Mật khẩu
+                        </label>
+                        <div className="relative">
+                            <Input
+                                id="password"
+                                type={showPassword ? "text" : "password"}
+                                required
+                                autoComplete="current-password"
+                                maxLength={1024}
+                                value={password}
+                                disabled={loading}
+                                onChange={(event) =>
+                                    setPassword(event.target.value)
+                                }
+                                className="pr-12 text-base"
+                                aria-describedby={
+                                    error ? "login-error" : undefined
+                                }
+                            />
+                            <button
+                                type="button"
+                                className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md text-muted-foreground"
+                                aria-label={
+                                    showPassword
+                                        ? "Ẩn mật khẩu"
+                                        : "Hiện mật khẩu"
+                                }
+                                title={
+                                    showPassword
+                                        ? "Ẩn mật khẩu"
+                                        : "Hiện mật khẩu"
+                                }
+                                aria-pressed={showPassword}
+                                onClick={() =>
+                                    setShowPassword((value) => !value)
+                                }
+                            >
+                                {showPassword ? (
+                                    <EyeOff aria-hidden="true" size={18} />
+                                ) : (
+                                    <Eye aria-hidden="true" size={18} />
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        className="block min-h-11 ml-auto text-sm text-primary underline underline-offset-4"
+                        aria-expanded={showRecovery}
+                        onClick={() => setShowRecovery((value) => !value)}
+                    >
+                        Quên mật khẩu?
+                    </button>
+                    {showRecovery && (
+                        <p
+                            role="status"
+                            className="text-sm text-muted-foreground"
+                        >
+                            Liên hệ quản lý nhà hàng để được đặt lại mật khẩu
+                            tài khoản.
+                        </p>
+                    )}
+                    {error && (
+                        <p
+                            id="login-error"
+                            role="alert"
+                            className="text-sm text-danger"
+                        >
+                            {error}
+                        </p>
+                    )}
+                    <Button className="w-full min-h-11" disabled={loading}>
+                        {loading ? "Đang đăng nhập…" : "Đăng nhập"}
+                    </Button>
+                </form>
+                <Link
+                    href="/guest"
+                    className="flex min-h-11 items-center justify-center gap-2 text-sm text-muted-foreground"
+                >
+                    <QrCode aria-hidden="true" size={18} />
+                    Thực đơn tại bàn
+                </Link>
             </div>
-        </div>
+        </main>
     );
 }

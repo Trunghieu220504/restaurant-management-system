@@ -3,12 +3,18 @@
 import { useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useSeatingBoard, useSeatingChange } from "./queries";
-import { LayoutGrid, Plus, RefreshCw } from "lucide-react";
+import { LayoutGrid, Plus, RefreshCw, Armchair } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GuestInviteButton } from "./guest-invite";
 import { cn } from "@/lib/utils";
+import { createRequestKey } from "@/lib/request-key";
+import Link from "next/link";
+import { usePermissions } from "@/components/permission-provider";
+import { canAccess } from "@/lib/auth/route-permissions";
 import { SeatingEditor, type SeatingEditorAction } from "./seating-editor";
 import {
     describeSeatingFailure,
+    SeatingFailure,
     type SeatingChange,
     type SeatingGateway,
     type SeatingTable,
@@ -27,6 +33,7 @@ function TableCard({
     canManageSessions,
     disabled,
     hasFreeTable,
+    guestInvites,
     onEdit,
 }: {
     table: SeatingTable;
@@ -34,17 +41,20 @@ function TableCard({
     canManageSessions: boolean;
     disabled: boolean;
     hasFreeTable: boolean;
+    guestInvites?: boolean;
     onEdit: (action: SeatingEditorAction) => void;
 }) {
     const session = table.session;
+    const { can } = usePermissions();
     return (
         <article
             aria-label={table.name}
-            className={cn(
-                "flex flex-col gap-3 rounded-xl border p-4 shadow-sm",
-                session ? "border-emerald-400 bg-emerald-50" : "bg-card",
-            )}
+            className={cn("floor-table", session ? "border-primary/40" : "")}
+            data-occupied={Boolean(session)}
         >
+            <div className="table-symbol" aria-hidden="true">
+                <Armchair size={34} />
+            </div>
             <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                     <h3 className="break-words font-semibold">{table.name}</h3>
@@ -79,40 +89,62 @@ function TableCard({
                 <div className="flex flex-wrap gap-2">
                     {session ? (
                         <>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={disabled || !hasFreeTable}
-                                onClick={() =>
-                                    onEdit({
-                                        kind: "transfer",
-                                        from: table,
-                                        session,
-                                    })
-                                }
-                            >
-                                Chuyển bàn
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={disabled}
-                                onClick={() =>
-                                    onEdit({
-                                        kind: "confirm",
-                                        title: `Đóng phiên ${table.name}`,
-                                        label: "Đóng phiên",
-                                        description:
-                                            "Sau khi đóng phiên, bàn sẽ trở về trạng thái Trống.",
-                                        change: {
-                                            kind: "closeSession",
-                                            session,
-                                        },
-                                    })
-                                }
-                            >
-                                Đóng phiên
-                            </Button>
+                            {canAccess("/orders", can) && (
+                                <Link
+                                    href={`/orders?sessionId=${encodeURIComponent(session.id)}`}
+                                    className="flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                                >
+                                    Mở đơn
+                                </Link>
+                            )}
+                            {guestInvites && (
+                                <GuestInviteButton
+                                    key={session.id}
+                                    sessionId={session.id}
+                                    name={table.name}
+                                />
+                            )}
+                            <details className="relative">
+                                <summary className="flex min-h-11 cursor-pointer items-center rounded-md border px-3 text-sm">
+                                    Thao tác phiên
+                                </summary>
+                                <div className="absolute right-0 z-10 grid w-52 gap-2 rounded-md border bg-card p-3 shadow-md">
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={disabled || !hasFreeTable}
+                                        onClick={() =>
+                                            onEdit({
+                                                kind: "transfer",
+                                                from: table,
+                                                session,
+                                            })
+                                        }
+                                    >
+                                        Chuyển bàn
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={disabled}
+                                        onClick={() =>
+                                            onEdit({
+                                                kind: "confirm",
+                                                title: `Đóng phiên ${table.name}`,
+                                                label: "Đóng phiên",
+                                                description:
+                                                    "Sau khi đóng phiên, bàn sẽ trở về trạng thái Trống.",
+                                                change: {
+                                                    kind: "closeSession",
+                                                    session,
+                                                },
+                                            })
+                                        }
+                                    >
+                                        Đóng phiên
+                                    </Button>
+                                </div>
+                            </details>
                         </>
                     ) : (
                         <Button
@@ -156,10 +188,10 @@ function TableCard({
                         onClick={() =>
                             onEdit({
                                 kind: "confirm",
-                                title: `Lưu trữ ${table.name}`,
-                                label: "Lưu trữ bàn",
+                                title: `Xóa bàn ${table.name}`,
+                                label: "Xác nhận xóa bàn",
                                 description:
-                                    "Bàn đã lưu trữ sẽ không còn xuất hiện trên sơ đồ bàn đang hoạt động.",
+                                    "Bàn sẽ được gỡ khỏi sơ đồ. Lịch sử phiên sử dụng bàn được lưu để tra cứu.",
                                 destructive: true,
                                 change: {
                                     kind: "archiveTable",
@@ -168,7 +200,7 @@ function TableCard({
                             })
                         }
                     >
-                        Lưu trữ bàn
+                        Xóa bàn
                     </Button>
                 </div>
             )}
@@ -177,6 +209,7 @@ function TableCard({
 }
 
 type BoardProps = {
+    guestInvites?: boolean;
     gateway: SeatingGateway;
     canManageCatalog: boolean;
     canManageSessions: boolean;
@@ -191,18 +224,20 @@ export function SeatingBoardView(props: BoardProps) {
     );
 }
 function BoardContent({
+    guestInvites,
     gateway,
     canManageCatalog,
     canManageSessions,
 }: BoardProps) {
-    const query = useSeatingBoard(gateway);
+    const query = useSeatingBoard(gateway, canManageSessions);
     const mutation = useSeatingChange(gateway);
     const board = query.data,
-        loading = query.isFetching,
+        loading = query.isLoading,
         saving = mutation.isPending;
     const loadError = query.error ? describeSeatingFailure(query.error) : null;
     const reload = () => void query.refetch();
     const [editorError, setEditorError] = useState<string | null>(null);
+    const [notice, setNotice] = useState("");
     const [areaFilter, setSelectedArea] = useState("");
     const selectedArea = board?.areas.some((area) => area.id === areaFilter)
         ? areaFilter
@@ -214,6 +249,7 @@ function BoardContent({
 
     function edit(action: SeatingEditorAction) {
         setEditorError(null);
+        setNotice("");
         intent.current = null;
         setEditor(action);
     }
@@ -224,13 +260,37 @@ function BoardContent({
 
         setEditorError(null);
         try {
+            if (
+                editor?.kind === "transfer" &&
+                change.kind === "transferSession" &&
+                (board?.tables.find((t) => t.id === editor.from.id)?.session
+                    ?.id !== change.session.id ||
+                    !board.tables.some(
+                        (t) => t.id === change.targetTableId && !t.session,
+                    ))
+            ) {
+                setEditorError(
+                    "Phiên hoặc bàn đích đã thay đổi. Hãy chọn lại bàn.",
+                );
+                return;
+            }
             const payload = JSON.stringify(change);
             if (intent.current?.payload !== payload)
-                intent.current = { payload, key: crypto.randomUUID() };
+                intent.current = { payload, key: createRequestKey() };
             await mutation.mutateAsync({ change, key: intent.current.key });
             setEditor(null);
+            if (change.kind === "archiveTable")
+                setNotice("Đã xóa bàn khỏi sơ đồ.");
+            if (change.kind === "archiveArea")
+                setNotice("Đã xóa khu vực khỏi sơ đồ.");
         } catch (error) {
-            setEditorError(describeSeatingFailure(error));
+            setEditorError(
+                change.kind === "archiveTable" &&
+                    error instanceof SeatingFailure &&
+                    error.reason === "tableOccupied"
+                    ? "Bàn đang có phiên sử dụng. Hãy đóng phiên trước khi xóa."
+                    : describeSeatingFailure(error),
+            );
         } finally {
             mutationPending.current = false;
         }
@@ -250,12 +310,12 @@ function BoardContent({
     const disabled = !board || loading || saving || Boolean(loadError);
 
     return (
-        <div className="space-y-5">
+        <div className="seating-workspace redesign-page">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="flex items-center gap-2 text-xl font-semibold">
                     <LayoutGrid
                         aria-hidden="true"
-                        className="size-5 text-red-600"
+                        className="size-5 text-primary"
                     />
                     Sơ đồ bàn và khu vực
                 </h1>
@@ -279,6 +339,11 @@ function BoardContent({
                     )}
                 </div>
             </header>
+            {notice && (
+                <p role="status" className="text-sm">
+                    {notice}
+                </p>
+            )}
             {loading && (
                 <p role="status" className="text-sm text-muted-foreground">
                     Đang tải sơ đồ bàn…
@@ -294,7 +359,21 @@ function BoardContent({
             )}
             {board && (
                 <>
-                    <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm">
+                    <dl className="table-summary" aria-label="Tình trạng bàn">
+                        <div>
+                            <dt>Tổng số bàn</dt>
+                            <dd>{scopedTables.length}</dd>
+                        </div>
+                        <div>
+                            <dt>Trống</dt>
+                            <dd>{freeCount}</dd>
+                        </div>
+                        <div>
+                            <dt>Đang phục vụ</dt>
+                            <dd>{occupiedCount}</dd>
+                        </div>
+                    </dl>
+                    <div className="flex flex-wrap items-center gap-3 border-b pb-3 text-sm">
                         <label className="flex items-center gap-2">
                             Khu vực
                             <select
@@ -354,7 +433,7 @@ function BoardContent({
                             <section
                                 key={area.id}
                                 aria-label={area.name}
-                                className="space-y-3 rounded-xl border bg-muted/30 p-4"
+                                className="space-y-3"
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="min-w-0">
@@ -400,10 +479,10 @@ function BoardContent({
                                                 onClick={() =>
                                                     edit({
                                                         kind: "confirm",
-                                                        title: `Lưu trữ ${area.name}`,
-                                                        label: "Lưu trữ khu vực",
+                                                        title: `Xóa khu vực ${area.name}`,
+                                                        label: "Xác nhận xóa khu vực",
                                                         description:
-                                                            "Khu vực đã lưu trữ sẽ không còn xuất hiện trên sơ đồ bàn đang hoạt động.",
+                                                            "Khu vực sẽ được gỡ khỏi sơ đồ. Hãy chuyển hoặc xóa các bàn còn hoạt động trước.",
                                                         destructive: true,
                                                         change: {
                                                             kind: "archiveArea",
@@ -412,7 +491,7 @@ function BoardContent({
                                                     })
                                                 }
                                             >
-                                                Lưu trữ khu vực
+                                                Xóa khu vực
                                             </Button>
                                         </div>
                                     )}
@@ -433,6 +512,7 @@ function BoardContent({
                                             }
                                             disabled={disabled}
                                             hasFreeTable={hasFreeTable}
+                                            guestInvites={guestInvites}
                                             onEdit={edit}
                                         />
                                     ))}

@@ -17,7 +17,12 @@ export function StatusBadge({
     );
 }
 export function elapsedSeconds(since: string, now: number) {
-    const timestamp = Date.parse(since);
+    // SQL DateTime values from Fulfillment are UTC but may omit the zone.
+    const timestamp = Date.parse(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(since)
+            ? since + "Z"
+            : since,
+    );
     return Number.isFinite(timestamp)
         ? Math.max(0, Math.floor((now - timestamp) / 1000))
         : null;
@@ -41,11 +46,16 @@ export function WaitingTimer({ since }: { since: string }) {
             className={styles.timer}
             aria-label="Thời gian chờ"
         >
-            {seconds === null
-                ? "--:--"
-                : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
+            {formatWaitingTime(seconds)}
         </time>
     );
+}
+export function formatWaitingTime(seconds: number | null) {
+    if (seconds === null) return "Chưa rõ thời gian";
+    const minutes = Math.floor(seconds / 60);
+    return minutes >= 60
+        ? `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`
+        : `${minutes} phút ${seconds % 60} giây`;
 }
 export function parseVnd(raw: string): number | null {
     if (!/^\d+$/.test(raw)) return null;
@@ -57,13 +67,27 @@ export function MoneyInput({
     value,
     onChange,
     disabled = false,
+    min,
+    max,
 }: {
     id: string;
     value: number | null;
     onChange: (value: number | null) => void;
     disabled?: boolean;
+    min?: number;
+    max?: number;
 }) {
     const [invalid, setInvalid] = useState(false);
+    const [touched, setTouched] = useState(false);
+    const error = invalid
+        ? "Chỉ nhập số nguyên không âm trong giới hạn an toàn."
+        : touched && min !== undefined && value === null
+          ? "Vui lòng nhập số tiền."
+          : value !== null && min !== undefined && value < min
+            ? `Số tiền phải từ ${money(min)} VND trở lên.`
+            : value !== null && max !== undefined && value > max
+              ? `Số tiền tối đa là ${money(max)} VND.`
+              : "";
     return (
         <div>
             <div className={styles.moneyInput}>
@@ -72,10 +96,14 @@ export function MoneyInput({
                     inputMode="numeric"
                     autoComplete="off"
                     disabled={disabled}
-                    aria-invalid={invalid}
-                    aria-describedby={invalid ? `${id}-error` : undefined}
+                    onBlur={() => setTouched(true)}
+                    onInvalid={() => setTouched(true)}
+                    required={min !== undefined}
+                    aria-invalid={!!error}
+                    aria-describedby={error ? `${id}-error` : undefined}
                     value={value === null ? "" : money(value)}
                     onChange={(event) => {
+                        setTouched(true);
                         if (
                             event.target.value.includes(".") &&
                             !/^\d{1,3}(\.\d{3})+$/.test(event.target.value)
@@ -97,9 +125,9 @@ export function MoneyInput({
                 />
                 <span>VND</span>
             </div>
-            {invalid && (
+            {error && (
                 <p id={`${id}-error`} role="alert" className={styles.error}>
-                    Chỉ nhập số nguyên không âm trong giới hạn an toàn.
+                    {error}
                 </p>
             )}
         </div>
@@ -110,11 +138,13 @@ export function QuantityStepper({
     onChange,
     min = 1,
     max = 99,
+    disabled = false,
 }: {
     value: number;
     onChange: (value: number) => void;
     min?: number;
     max?: number;
+    disabled?: boolean;
 }) {
     return (
         <div className={styles.stepper}>
@@ -124,13 +154,14 @@ export function QuantityStepper({
                 variant="outline"
                 aria-label="Giảm số lượng"
                 title="Giảm số lượng"
-                disabled={value <= min}
+                disabled={disabled || value <= min}
                 onClick={() => onChange(Math.max(min, value - 1))}
             >
                 <Minus size={16} />
             </Button>
             <input
                 aria-label="Số lượng"
+                disabled={disabled}
                 type="number"
                 min={min}
                 max={max}
@@ -148,7 +179,7 @@ export function QuantityStepper({
                 variant="outline"
                 aria-label="Tăng số lượng"
                 title="Tăng số lượng"
-                disabled={value >= max}
+                disabled={disabled || value >= max}
                 onClick={() => onChange(Math.min(max, value + 1))}
             >
                 <Plus size={16} />
@@ -175,7 +206,11 @@ export function Receipt({
                 <Printer size={16} />
                 In chứng từ
             </Button>
-            <article className={styles.receipt} aria-label="Chứng từ">
+            <article
+                className={styles.receipt}
+                aria-label="Chứng từ"
+                data-demo-receipt
+            >
                 <h3>PHIẾU THU</h3>
                 <p>{number}</p>
                 <hr />

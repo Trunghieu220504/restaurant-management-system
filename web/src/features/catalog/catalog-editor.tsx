@@ -1,4 +1,8 @@
 "use client";
+import {
+    ValidatedInput,
+    ValidatedSelect,
+} from "@/components/ui/validated-control";
 
 import {
     cloneElement,
@@ -9,6 +13,7 @@ import {
     type ReactElement,
 } from "react";
 import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
     CatalogError,
     describeCatalogError,
@@ -27,6 +32,7 @@ import styles from "./catalog.module.css";
 export type Editor =
     | { kind: "group"; existing?: MenuGroup }
     | { kind: "item"; existing?: MenuItem; groupId?: string }
+    | { kind: "archiveItem"; existing: MenuItem }
     | { kind: "variant"; itemId: string; existing?: MenuVariant }
     | { kind: "optionGroup"; existing?: OptionGroup }
     | { kind: "option"; groupId: string; existing?: MenuOption }
@@ -35,6 +41,7 @@ export type Editor =
 const titles = {
     group: "nhóm món",
     item: "món ăn",
+    archiveItem: "món ăn",
     variant: "biến thể",
     optionGroup: "nhóm tùy chọn",
     option: "lựa chọn",
@@ -80,6 +87,7 @@ export function CatalogEditor({
     onSave: (change: CatalogChange, editor: Editor) => Promise<void>;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const archiveCancel = useRef<HTMLButtonElement>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const assigned =
@@ -109,11 +117,20 @@ export function CatalogEditor({
         selectedOptionGroup?.options.filter((option) => option.active).length ??
         0;
     const existing = editor.existing;
-    const title = `${existing ? "Chỉnh sửa" : editor.kind === "assignment" ? "Gắn" : "Thêm"} ${titles[editor.kind]}`;
+    const [minimum, setMinimum] = useState(
+        editor.kind === "assignment"
+            ? (editor.existing?.minSelections ?? 0)
+            : 0,
+    );
+    const archive = editor.kind === "archiveItem";
+    const title = archive
+        ? "Xóa món " + editor.existing.name
+        : `${existing ? "Chỉnh sửa" : editor.kind === "assignment" ? "Gắn" : "Thêm"} ${titles[editor.kind]}`;
 
     useEffect(() => {
         const element = dialog.current;
         if (element && !element.open) element.showModal();
+        archiveCancel.current?.focus();
         return () => {
             element?.close();
         };
@@ -178,6 +195,22 @@ export function CatalogEditor({
                         ...lifecycle,
                     },
                 };
+            case "archiveItem": {
+                const { id, groupId, code, name, station, version } =
+                    editor.existing;
+                return {
+                    method: "PUT",
+                    path: `items/${id}`,
+                    body: {
+                        groupId,
+                        code,
+                        name,
+                        station,
+                        version,
+                        active: false,
+                    },
+                };
+            }
             case "variant":
                 return {
                     method,
@@ -281,9 +314,16 @@ export function CatalogEditor({
                 }}
             >
                 <fieldset className={styles.formFields} disabled={saving}>
-                    {editor.kind !== "assignment" && (
+                    {archive && (
+                        <p>
+                            Món sẽ được gỡ khỏi thực đơn bán hàng và chuyển sang
+                            mục Ngừng dùng. Dữ liệu đơn hàng trước đây được lưu
+                            để tra cứu.
+                        </p>
+                    )}
+                    {editor.kind !== "assignment" && !archive && (
                         <Field label={`Tên ${titles[editor.kind]}`}>
-                            <input
+                            <ValidatedInput
                                 name="name"
                                 required
                                 maxLength={200}
@@ -305,18 +345,19 @@ export function CatalogEditor({
                             }
                             hint="Chữ không dấu, số, gạch ngang hoặc gạch dưới. Tối đa 50 ký tự."
                         >
-                            <input
+                            <ValidatedInput
                                 name="code"
                                 required
                                 maxLength={50}
                                 pattern="[A-Za-z0-9_\-]+"
+                                title="Mã chỉ gồm chữ không dấu, số, dấu gạch ngang (-) hoặc gạch dưới (_)."
                                 defaultValue={editor.existing?.code ?? ""}
                             />
                         </Field>
                     )}
                     {editor.kind === "group" && (
                         <Field label="Thứ tự hiển thị">
-                            <input
+                            <ValidatedInput
                                 name="sortOrder"
                                 type="number"
                                 min={0}
@@ -330,7 +371,7 @@ export function CatalogEditor({
                     {editor.kind === "item" && (
                         <>
                             <Field label="Nhóm món">
-                                <select
+                                <ValidatedSelect
                                     name="groupId"
                                     required
                                     defaultValue={
@@ -360,7 +401,7 @@ export function CatalogEditor({
                                                     : ""}
                                             </option>
                                         ))}
-                                </select>
+                                </ValidatedSelect>
                             </Field>
                             <Field label="Trạm chế biến">
                                 <select
@@ -375,7 +416,7 @@ export function CatalogEditor({
                             </Field>
                             {!existing && (
                                 <Field label="Giá biến thể tiêu chuẩn (đ)">
-                                    <input
+                                    <ValidatedInput
                                         type="number"
                                         name="price"
                                         min="0"
@@ -391,7 +432,7 @@ export function CatalogEditor({
                             label="Giá bán (đ)"
                             hint="Giá đầy đủ của biến thể, đơn vị đồng."
                         >
-                            <input
+                            <ValidatedInput
                                 name="price"
                                 type="number"
                                 min={0}
@@ -420,7 +461,7 @@ export function CatalogEditor({
                             label="Giá cộng thêm (đ)"
                             hint="Nhập 0 cho lựa chọn không tính thêm tiền."
                         >
-                            <input
+                            <ValidatedInput
                                 name="extraPrice"
                                 type="number"
                                 min={0}
@@ -434,7 +475,7 @@ export function CatalogEditor({
                     {editor.kind === "assignment" && (
                         <>
                             <Field label="Nhóm tùy chọn / topping">
-                                <select
+                                <ValidatedSelect
                                     value={optionGroupId}
                                     onChange={(event) =>
                                         setOptionGroupId(event.target.value)
@@ -453,7 +494,7 @@ export function CatalogEditor({
                                             {group.name}
                                         </option>
                                     ))}
-                                </select>
+                                </ValidatedSelect>
                             </Field>
                             <p className={styles.hint}>
                                 {availableOptionGroups.length
@@ -462,8 +503,14 @@ export function CatalogEditor({
                             </p>
                             <div className={styles.twoColumns}>
                                 <Field label="Số lựa chọn tối thiểu">
-                                    <input
+                                    <ValidatedInput
                                         name="minSelections"
+                                        onChange={(event) =>
+                                            setMinimum(
+                                                event.currentTarget
+                                                    .valueAsNumber,
+                                            )
+                                        }
                                         type="number"
                                         required
                                         min={0}
@@ -475,11 +522,15 @@ export function CatalogEditor({
                                     />
                                 </Field>
                                 <Field label="Số lựa chọn tối đa">
-                                    <input
+                                    <ValidatedInput
                                         name="maxSelections"
                                         type="number"
                                         required
-                                        min={1}
+                                        min={
+                                            Number.isFinite(minimum)
+                                                ? Math.max(1, minimum)
+                                                : 1
+                                        }
                                         max={availableOptions || 1}
                                         step={1}
                                         defaultValue={
@@ -490,7 +541,7 @@ export function CatalogEditor({
                             </div>
                         </>
                     )}
-                    {existing && "active" in existing && (
+                    {!archive && existing && "active" in existing && (
                         <label className={styles.checkbox}>
                             <input
                                 name="active"
@@ -517,19 +568,30 @@ export function CatalogEditor({
                         className={styles.secondary}
                         disabled={saving}
                         onClick={onClose}
+                        ref={archive ? archiveCancel : undefined}
                     >
                         Hủy
                     </button>
-                    <button
-                        type="submit"
-                        className={styles.primary}
-                        disabled={
-                            saving ||
-                            (editor.kind === "assignment" && !optionGroupId)
-                        }
-                    >
-                        {saving ? "Đang lưu…" : "Lưu"}
-                    </button>
+                    {archive ? (
+                        <Button
+                            type="submit"
+                            variant="destructive"
+                            disabled={saving}
+                        >
+                            {saving ? "Đang xóa…" : "Xác nhận xóa món"}
+                        </Button>
+                    ) : (
+                        <button
+                            type="submit"
+                            className={styles.primary}
+                            disabled={
+                                saving ||
+                                (editor.kind === "assignment" && !optionGroupId)
+                            }
+                        >
+                            {saving ? "Đang lưu…" : "Lưu"}
+                        </button>
+                    )}
                 </div>
             </form>
         </dialog>

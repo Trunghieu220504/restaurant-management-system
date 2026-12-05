@@ -28,11 +28,12 @@ interface AuthContextValue {
     user: Account | null;
     isLoading: boolean;
     isAuthenticated: boolean;
-    login: (u: string, p: string) => Promise<void>;
+    login: (u: string, p: string) => Promise<Account>;
     logout: () => Promise<void>;
     changePassword: (
         currentPassword: string,
         newPassword: string,
+        newUserName?: string,
     ) => Promise<void>;
 }
 
@@ -112,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const login = useCallback(async (u: string, p: string) => {
         const result = await clientLogin(u, p);
         setUser(result.account);
+        return result.account;
     }, []);
 
     const logout = useCallback(async () => {
@@ -123,15 +125,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Backend thu hồi mọi phiên (kể cả phiên hiện tại) sau khi đổi mật khẩu,
     // nên người dùng phải đăng nhập lại.
     const changePassword = useCallback(
-        async (currentPassword: string, newPassword: string) => {
-            await clientChangePassword(currentPassword, newPassword);
+        async (
+            currentPassword: string,
+            newPassword: string,
+            newUserName?: string,
+        ) => {
+            await clientChangePassword(
+                currentPassword,
+                newPassword,
+                newUserName,
+            );
             setUser(null);
             router.replace("/login");
         },
         [router],
     );
 
-    const permissions = user?.permissions || [];
+    const permissions = (user?.permissions ?? []).filter(
+        (permission) =>
+            permission !== "reporting.read" || user?.roles.includes("Manager"),
+    );
     const salesSession = useMemo(
         () =>
             user

@@ -8,6 +8,12 @@ if (args.Contains("--bootstrap-admin", StringComparer.Ordinal))
     return;
 }
 
+if (args.Contains("--seed-demo", StringComparer.Ordinal) || args.Contains("--reset-demo", StringComparer.Ordinal))
+{
+    Environment.ExitCode = await DemoSeedCommand.RunAsync(args);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
@@ -56,11 +62,27 @@ app.Use(async (context, next) =>
             return;
         }
     }
+    else if (HttpMethods.IsPost(context.Request.Method) &&
+        context.Request.Path.StartsWithSegments("/api/public/guest-access/batches"))
+    {
+        const int maxGuestBatchBytes = 65536;
+        var limit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+        if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = maxGuestBatchBytes;
+        if (context.Request.ContentLength > maxGuestBatchBytes)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            return;
+        }
+    }
     await next(context);
 });
+// Browser SignalR tokens arrive in the query only on actual WebSocket/SSE requests.
+// Install the WebSocket feature before JWT authentication inspects it.
+app.UseWebSockets();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.UseGuestMenuAccess();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {

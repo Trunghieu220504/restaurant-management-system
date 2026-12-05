@@ -151,13 +151,14 @@ export async function logout(): Promise<void> {
 export async function changePassword(
     currentPassword: string,
     newPassword: string,
+    newUserName?: string,
 ): Promise<void> {
     const response = await authFetch("/api/identity/change-password", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
         },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify({ currentPassword, newPassword, newUserName }),
     });
 
     if (!response.ok) {

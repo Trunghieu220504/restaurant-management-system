@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Restaurant.Modules.Seating.Application;
+using Restaurant.Modules.Seating.Contracts;
 using Restaurant.Modules.Seating.Infrastructure.Persistence;
 
 namespace Restaurant.Modules.Seating.Infrastructure;
@@ -23,6 +24,10 @@ public static class SeatingModule
         services.TryAddScoped<ISessionClosureGuard, NoOrdersYetClosureGuard>();
         services.AddScoped<ISeatingCatalog, SeatingCatalog>();
         services.AddScoped<ISeatingSessions, SeatingSessions>();
+        services.AddScoped<ISessionLookup, SeatingSessionLookup>();
+        services.AddScoped<GuestAccess>();
+        services.AddScoped<IGuestAccess>(provider => provider.GetRequiredService<GuestAccess>());
+        services.AddScoped<IGuestGrants>(provider => provider.GetRequiredService<GuestAccess>());
 
         return services;
     }

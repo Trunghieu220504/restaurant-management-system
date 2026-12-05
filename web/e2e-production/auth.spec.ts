@@ -28,6 +28,11 @@ test("invalid login, successful login, logout and protected-route re-entry", asy
         .getByLabel("Mật khẩu", { exact: true })
         .fill("UiTestPassword123!");
     await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page
+        .getByRole("link", { name: "Ngày bán", exact: true })
+        .first()
+        .click();
     await expect(page.getByLabel("Tiền mặt đầu ngày")).toBeVisible();
     expect(state.loginCalls).toBe(2);
     expect(
@@ -37,9 +42,7 @@ test("invalid login, successful login, logout and protected-route re-entry", asy
         })),
     ).toEqual({ local: null, session: null });
 
-    await page
-        .getByRole("button", { name: "Đăng xuất phiên làm việc" })
-        .click();
+    await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.goto("/sales-day");
     await expect(page).toHaveURL(/\/login$/);

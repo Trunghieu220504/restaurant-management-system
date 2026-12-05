@@ -1,4 +1,5 @@
 "use client";
+import { ValidatedSelect } from "@/components/ui/validated-control";
 
 import { useEffect, useId, useRef, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -56,9 +57,11 @@ export function SeatingEditor({
 }) {
     const titleId = useId();
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const archiveCancel = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         const dialog = dialogRef.current;
         dialog?.showModal();
+        archiveCancel.current?.focus();
         return () => dialog?.close();
     }, []);
 
@@ -129,10 +132,12 @@ export function SeatingEditor({
                                 <span>Mã</span>
                                 <Input
                                     name="code"
+                                    aria-label="Mã"
                                     readOnly={!!action.existing}
                                     defaultValue={action.existing?.code}
                                     maxLength={32}
-                                    pattern=".*\S.*"
+                                    pattern="\s*[A-Za-z0-9][A-Za-z0-9_\-]{0,31}\s*"
+                                    title="Mã phải bắt đầu bằng chữ không dấu hoặc số. Các ký tự sau có thể thêm dấu gạch ngang (-) hoặc gạch dưới (_). Tối đa 32 ký tự."
                                     required
                                 />
                             </label>
@@ -140,9 +145,11 @@ export function SeatingEditor({
                                 <span>Tên</span>
                                 <Input
                                     name="name"
+                                    aria-label="Tên"
                                     defaultValue={action.existing?.name}
                                     maxLength={150}
                                     pattern=".*\S.*"
+                                    title="Tên phải có ít nhất một ký tự khác khoảng trắng."
                                     required
                                 />
                             </label>
@@ -151,9 +158,10 @@ export function SeatingEditor({
                     {action.kind === "table" && (
                         <label className="block space-y-1 text-sm">
                             <span>Khu vực</span>
-                            <select
+                            <ValidatedSelect
                                 className={selectClass}
                                 name="areaId"
+                                aria-label="Khu vực"
                                 defaultValue={
                                     action.existing?.areaId ??
                                     action.areaId ??
@@ -167,16 +175,17 @@ export function SeatingEditor({
                                         {area.name}
                                     </option>
                                 ))}
-                            </select>
+                            </ValidatedSelect>
                         </label>
                     )}
                     {action.kind === "transfer" && (
                         <>
                             <label className="block space-y-1 text-sm">
                                 <span>Bàn đích</span>
-                                <select
+                                <ValidatedSelect
                                     className={selectClass}
                                     name="targetTableId"
+                                    aria-label="Bàn đích"
                                     defaultValue=""
                                     required
                                 >
@@ -187,14 +196,16 @@ export function SeatingEditor({
                                             {areaName.get(table.areaId)}
                                         </option>
                                     ))}
-                                </select>
+                                </ValidatedSelect>
                             </label>
                             <label className="block space-y-1 text-sm">
                                 <span>Lý do</span>
                                 <Input
                                     name="reason"
+                                    aria-label="Lý do"
                                     maxLength={1000}
                                     pattern=".*\S.*"
+                                    title="Vui lòng nhập lý do chuyển bàn."
                                     required
                                 />
                             </label>
@@ -220,6 +231,11 @@ export function SeatingEditor({
                         variant="outline"
                         onClick={onClose}
                         disabled={pending}
+                        ref={
+                            action.kind === "confirm" && action.destructive
+                                ? archiveCancel
+                                : undefined
+                        }
                     >
                         Hủy
                     </Button>

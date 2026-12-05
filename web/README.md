@@ -6,6 +6,11 @@ forward them to `API_URL`. For local development, create `.env.local` from
 Set `API_URL` in the build environment when producing the standalone output so
 the rewrite destination is included in the deployed Next.js configuration.
 
+Realtime (kitchen/bar SignalR) connects to `/hubs/operations` on the same origin.
+A second rewrite forwards `/hubs/*` to `API_URL`, including the WebSocket upgrade,
+so `npm run dev` receives live ticket updates. On staging, nginx handles `/hubs/`
+before the request reaches Next.js.
+
 Run `npm install`, then use `npm run dev`, `npm run build`, `npm run lint`,
 `npm test`, or `npm run test:e2e`.
 

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePermissions } from "@/components/permission-provider";
+import { Button } from "@/components/ui/button";
 import {
     catalogApi,
     describeCatalogError,
@@ -9,6 +10,8 @@ import {
     type CatalogChange,
 } from "./api";
 import { CatalogEditor, type Editor } from "./catalog-editor";
+import { DishBrowser } from "./dish-browser";
+
 import styles from "./catalog.module.css";
 
 export function CatalogScreen() {
@@ -19,7 +22,6 @@ export function CatalogScreen() {
         [tab, setTab] = useState("Món ăn"),
         [selected, setSelected] = useState(""),
         [optionSelected, setOptionSelected] = useState(""),
-        [search, setSearch] = useState(""),
         [editor, setEditor] = useState<Editor | null>(null),
         [notice, setNotice] = useState("");
     async function load(signal?: AbortSignal) {
@@ -43,6 +45,23 @@ export function CatalogScreen() {
     async function save(change: CatalogChange, context: Editor) {
         const result = await catalogApi.apply(change);
         setEditor(null);
+        if (context.kind === "archiveItem") {
+            setSelected("");
+            setMenu(
+                (current) =>
+                    current && {
+                        ...current,
+                        items: current.items.map((item) =>
+                            item.id === context.existing.id
+                                ? { ...item, active: false }
+                                : item,
+                        ),
+                    },
+            );
+            setNotice("Đã xóa món khỏi thực đơn bán hàng.");
+            await load();
+            return;
+        }
         if (context.kind === "item" && result.id) setSelected(result.id);
         if (context.kind === "optionGroup" && result.id)
             setOptionSelected(result.id);
@@ -70,9 +89,7 @@ export function CatalogScreen() {
         <section className={styles.page}>
             <header className={styles.header}>
                 <div>
-                    <p className={styles.eyebrow}>THỰC ĐƠN NHÀ HÀNG</p>
-                    <h1>QL món ăn</h1>
-                    <p>Quản lý món, giá bán, biến thể và topping.</p>
+                    <h1>{manage ? "Thực đơn" : "Trạng thái món"}</h1>
                 </div>
                 <button
                     className={styles.secondary}
@@ -82,7 +99,10 @@ export function CatalogScreen() {
                 </button>
             </header>
             <nav className={styles.tabs} aria-label="Danh mục thực đơn">
-                {["Món ăn", "Nhóm món", "Tùy chọn & topping"].map((t) => (
+                {(manage
+                    ? ["Món ăn", "Nhóm món", "Tùy chọn & topping"]
+                    : ["Món ăn"]
+                ).map((t) => (
                     <button
                         key={t}
                         aria-pressed={tab === t}
@@ -138,95 +158,44 @@ export function CatalogScreen() {
                     )}
                     {tab === "Món ăn" && (
                         <>
-                            <div className={styles.toolbar}>
-                                <label>
-                                    Tìm món
-                                    <input
-                                        value={search}
-                                        onChange={(e) =>
-                                            setSearch(e.target.value)
-                                        }
-                                        placeholder="Tên hoặc mã món"
-                                    />
-                                </label>
-                                {edit({ kind: "item" }, "Thêm món")}
-                            </div>
-                            {!menu.groups.some((g) => g.active) && (
-                                <p>
-                                    Tạo nhóm món đang sử dụng trước khi thêm
-                                    món.
-                                </p>
-                            )}
-                            <div className={styles.grid}>
-                                {menu.items
-                                    .filter((x) =>
-                                        `${x.name} ${x.code}`
-                                            .toLocaleLowerCase()
-                                            .includes(
-                                                search.toLocaleLowerCase(),
-                                            ),
-                                    )
-                                    .map((x) => (
-                                        <article
-                                            key={x.id}
-                                            className={styles.card}
-                                        >
-                                            <div className={styles.placeholder}>
-                                                Chưa có ảnh
-                                            </div>
-                                            <h3>{x.name}</h3>
-                                            <p>
-                                                {
-                                                    menu.groups.find(
-                                                        (g) =>
-                                                            g.id === x.groupId,
-                                                    )?.name
-                                                }{" "}
-                                                ·{" "}
-                                                {x.station === "BEP"
-                                                    ? "Bếp"
-                                                    : "Bar"}
-                                            </p>
-                                            <p>
-                                                {x.variants
-                                                    .filter((v) => v.active)
-                                                    .map((v) =>
-                                                        formatPrice(v.price),
-                                                    )
-                                                    .join(" / ") ||
-                                                    "Chưa có biến thể / giá bán"}
-                                            </p>
-                                            <small>
-                                                {x.active
-                                                    ? "Đang sử dụng"
-                                                    : "Ngừng sử dụng"}
-                                            </small>
-                                            <button
-                                                className={styles.secondary}
-                                                aria-label={`Chi tiết món ${x.name}`}
-                                                onClick={() =>
-                                                    setSelected(x.id)
-                                                }
-                                            >
-                                                Chi tiết món
-                                            </button>
-                                        </article>
-                                    ))}
-                            </div>
-                            {!menu.items.length && (
-                                <p>
-                                    Chưa có món ăn. Thêm món và biến thể để đặt
-                                    giá bán.
-                                </p>
-                            )}
+                            <DishBrowser
+                                menu={menu}
+                                manage={manage}
+                                canChangeStock={can(
+                                    "catalog.availability.manage",
+                                )}
+                                refresh={load}
+                                onAdd={() => setEditor({ kind: "item" })}
+                                onSelect={setSelected}
+                            />
                             {item && (
                                 <article className={styles.detail}>
                                     <div className={styles.toolbar}>
                                         <h2>{item.name}</h2>
-                                        {edit(
-                                            { kind: "item", existing: item },
-                                            "Sửa món",
-                                        )}
+                                        <div className="flex flex-wrap gap-2">
+                                            {edit(
+                                                {
+                                                    kind: "item",
+                                                    existing: item,
+                                                },
+                                                "Sửa món",
+                                            )}
+                                            {manage && item.active && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    className="text-danger"
+                                                    onClick={() =>
+                                                        setEditor({
+                                                            kind: "archiveItem",
+                                                            existing: item,
+                                                        })
+                                                    }
+                                                >
+                                                    Xóa món
+                                                </Button>
+                                            )}
+                                        </div>
                                     </div>
                                     <p>Mã: {item.code}</p>
                                     <div className={styles.toolbar}>

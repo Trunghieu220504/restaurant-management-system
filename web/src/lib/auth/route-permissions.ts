@@ -53,3 +53,38 @@ export function requiredPermissions(
 export function canAccess(href: string, can: Can): boolean {
     return hasAnyPermission(requiredPermissions(href), can);
 }
+
+export function homeForPermissions(can: Can): string {
+    if (can("salesday.manage") || can("reporting.read")) return "/";
+    if (can("seating.sessions.manage")) return "/tables";
+    if (canAccess("/orders", can)) return "/orders";
+    if (canAccess("/kitchen", can)) return "/kitchen";
+    if (canAccess("/menu", can)) return "/menu";
+    if (canAccess("/inventory", can)) return "/inventory";
+    if (canAccess("/staff", can)) return "/staff";
+    return "/profile";
+}
+
+export function safeReturnPath(value: string | null, can: Can): string | null {
+    if (
+        !value ||
+        !value.startsWith("/") ||
+        value.startsWith("//") ||
+        /[\\\x00-\x20]/.test(value)
+    )
+        return null;
+    const url = new URL(value, "https://restaurant.invalid");
+    if (
+        url.origin !== "https://restaurant.invalid" ||
+        url.pathname === "/login"
+    )
+        return null;
+    const known =
+        requiredPermissions(url.pathname) ||
+        ["/", "/more", "/sales-day", "/profile", "/profile/password"].includes(
+            url.pathname,
+        );
+    return known && canAccess(url.pathname, can)
+        ? url.pathname + url.search + url.hash
+        : null;
+}

@@ -26,6 +26,14 @@ export const changePasswordSchema = z
             .min(1, "Vui lòng nhập mật khẩu hiện tại.")
             .max(PASSWORD_MAX_LENGTH, "Mật khẩu quá dài."),
         newPassword: newPasswordSchema,
+        newUserName: z
+            .string()
+            .trim()
+            .regex(
+                /^[A-Za-z0-9_.@+\-]{0,256}$/,
+                "Tên đăng nhập chỉ dùng chữ không dấu, số hoặc . _ @ + -.",
+            )
+            .optional(),
         confirmPassword: z.string().min(1, "Vui lòng nhập lại mật khẩu mới."),
     })
     .refine((values) => values.newPassword === values.confirmPassword, {

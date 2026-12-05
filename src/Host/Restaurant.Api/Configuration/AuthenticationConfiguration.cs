@@ -14,9 +14,31 @@ public static class AuthenticationConfiguration
     public static IServiceCollection AddApiAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
+        services.AddSingleton(PartitionedRateLimiter.Create<string, string>(table =>
+            RateLimitPartition.GetFixedWindowLimiter(table, _ => new FixedWindowRateLimiterOptions
+            { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })));
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (context, ct) =>
+            {
+                var response = context.HttpContext.Response;
+                if (!context.HttpContext.Request.Path.StartsWithSegments("/api/public/guest-access") &&
+                    !string.Equals(context.HttpContext.Request.Path.Value?.TrimEnd('/'), "/api/public/menu", StringComparison.OrdinalIgnoreCase)) return;
+                var retry = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var delay) ? delay.TotalSeconds : 60;
+                response.Headers.RetryAfter = ((int)Math.Ceiling(retry)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                response.Headers.CacheControl = "no-store";
+                await Results.Problem(statusCode: 429, extensions: new Dictionary<string, object?> { ["code"] = "qr.rate.limited" }).ExecuteAsync(context.HttpContext);
+            };
+            options.AddPolicy("qr-exchange", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            options.AddPolicy("qr-read", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 240, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            options.AddPolicy("qr-submit", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             options.AddPolicy("identity-login", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -41,6 +63,15 @@ public static class AuthenticationConfiguration
                 options.MapInboundClaims = false;
                 options.Events = new JwtBearerEvents
                 {
+                    OnMessageReceived = context =>
+                    {
+                        if (context.Request.Path == "/hubs/operations" &&
+                            context.Request.Query.TryGetValue("access_token", out var token) && token.Count == 1 &&
+                            (context.HttpContext.WebSockets.IsWebSocketRequest ||
+                             context.Request.Headers.Accept.ToString().Contains("text/event-stream", StringComparison.OrdinalIgnoreCase)))
+                            context.Token = token;
+                        return Task.CompletedTask;
+                    },
                     OnTokenValidated = async context =>
                     {
                         var principal = context.Principal!;

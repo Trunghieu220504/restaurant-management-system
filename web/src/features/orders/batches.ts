@@ -1,3 +1,4 @@
+import { createRequestKey } from "@/lib/request-key";
 import type { CatalogMenu } from "@/features/catalog/api";
 
 export type Choice = { itemId: string; variantId: string; options: string[] };
@@ -8,6 +9,8 @@ export type Line = Choice & {
     quantity: number;
     cancelled?: number;
     cancelReason?: string;
+    note?: string;
+    editReason?: string;
 };
 export type Destination =
     | { kind: "table"; session: string; name: string }
@@ -70,7 +73,7 @@ export function appendBatch(
     destination: Destination,
     lines: Line[],
 ): StaffOrder[] {
-    const batch: Batch = { id: crypto.randomUUID(), status: "pending", lines };
+    const batch: Batch = { id: createRequestKey(), status: "pending", lines };
     const existing =
         destination.kind === "table" &&
         orders.find(
@@ -83,7 +86,7 @@ export function appendBatch(
             o.id === existing.id ? { ...o, batches: [...o.batches, batch] } : o,
         );
     return [
-        { id: crypto.randomUUID(), destination, batches: [batch] },
+        { id: createRequestKey(), destination, batches: [batch] },
         ...orders,
     ];
 }

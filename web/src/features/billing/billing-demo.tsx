@@ -1,4 +1,8 @@
 "use client";
+import {
+    ValidatedInput,
+    ValidatedTextarea,
+} from "@/components/ui/validated-control";
 import { useEffect, useRef, useState } from "react";
 import { Banknote, CreditCard, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -175,7 +179,7 @@ export function BillingDemo() {
                                 <label htmlFor="bank-reference">
                                     Mã tham chiếu
                                 </label>
-                                <input
+                                <ValidatedInput
                                     id="bank-reference"
                                     className="rounded border p-2"
                                     required
@@ -325,7 +329,7 @@ export function BillingDemo() {
                                     disabled={busy}
                                 />
                                 <label htmlFor="waiver-reason">Lý do</label>
-                                <textarea
+                                <ValidatedTextarea
                                     id="waiver-reason"
                                     required
                                     className="rounded border p-2"

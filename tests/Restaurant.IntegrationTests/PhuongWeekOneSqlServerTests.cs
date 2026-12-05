@@ -55,6 +55,35 @@ public sealed class PhuongWeekOneSqlServerTests : IAsyncLifetime
         }
     }
     [SqlServerFact]
+    public async Task Opening_reports_busy_when_its_sql_lock_times_out_and_can_be_retried()
+    {
+        await using var blocker = Day();
+        await using var open = Day();
+        var service = new BusinessDays(open);
+        var request = new OpenDayRequest(new DateOnly(2026, 12, 4), 10);
+        var actor = Guid.NewGuid();
+        var key = Guid.NewGuid();
+
+        await using (var transaction = await blocker.Database.BeginTransactionAsync())
+        {
+            await blocker.Database.ExecuteSqlRawAsync("""
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource=N'restaurant:salesday:open',
+                    @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=0;
+                IF @result < 0 THROW 51001, 'Failed to acquire the test lock', 1;
+                """);
+            var busy = await service.OpenAsync(request, actor, key, default);
+            Assert.Equal("salesday.open.busy", busy.Error);
+            Assert.Null(busy.Day);
+        }
+
+        var retry = await service.OpenAsync(request, actor, key, default);
+        Assert.Null(retry.Error);
+        Assert.Equal(request.BusinessDate, retry.Day!.BusinessDate);
+        Assert.Equal(1, await open.Days.CountAsync());
+    }
+
+    [SqlServerFact]
     public async Task Database_rejects_a_second_active_day_even_without_the_service()
     {
         await using var db = Day();

@@ -2,8 +2,13 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Restaurant.Modules.Seating.Application;
+using Restaurant.Modules.Seating.Infrastructure;
 using Restaurant.Modules.Seating.Domain;
 using Restaurant.Modules.Seating.Infrastructure.Persistence;
+using Restaurant.Shared.Contracts;
 using Xunit;
 
 namespace Restaurant.IntegrationTests;
@@ -41,7 +46,7 @@ public sealed class SeatingSqlServerTests : IAsyncLifetime
         using var db = new SeatingDbContext(new DbContextOptionsBuilder<SeatingDbContext>()
             .UseSqlServer(ApiFactory.ConnectionString).Options);
         Assert.Equal(6, db.Model.GetEntityTypes().Count());
-        Assert.Equal(2, db.Database.GetMigrations().Count());
+        Assert.Equal(3, db.Database.GetMigrations().Count());
         Assert.All(db.Model.GetEntityTypes().SelectMany(entity => entity.GetForeignKeys()),
             fk => Assert.Equal("seating", fk.PrincipalEntityType.GetSchema()));
         Assert.Contains("WHERE [DongLuc] IS NULL", db.Database.GenerateCreateScript());
@@ -61,6 +66,89 @@ public sealed class SeatingSqlServerTests : IAsyncLifetime
         INSERT INTO seating.PhienSuDung (BanHienTaiId, NgayBanId, MoLuc, NguoiMoId)
         VALUES (1, '22222222-2222-2222-2222-222222222222', SYSUTCDATETIME(), '11111111-1111-1111-1111-111111111111');
         """);
+
+    [SqlServerFact]
+    public async Task Invitation_is_single_use_and_the_token_follows_only_its_open_session()
+    {
+        await SeedTablesAsync();
+        await using var db = CreateContext();
+        await OpenAsync(db);
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ConnectionStrings:Restaurant"] = connectionString }).Build());
+        services.AddSeatingModule();
+        services.AddSingleton<IBusinessAudit>(TestBusinessAudit.Instance);
+        services.AddSingleton<IBusinessDayDirectory>(new SeatingTestDayDirectory(
+            Guid.Parse("22222222-2222-2222-2222-222222222222")));
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<IGuestAccess>();
+        var invite = (await access.InviteAsync(1, Guid.NewGuid(), default)).Value!;
+        Assert.Equal("qr.code.invalid", (await access.ExchangeAsync(new("qr-2", invite.JoinCode), default)).Error);
+        async Task<SeatingResult<GuestToken>> Exchange()
+        {
+            await using var request = provider.CreateAsyncScope();
+            return await request.ServiceProvider.GetRequiredService<IGuestAccess>().ExchangeAsync(new("qr-1", invite.JoinCode), default);
+        }
+        var responses = await Task.WhenAll(Exchange(), Exchange());
+        var grant = Assert.Single(responses, r => r.Error is null).Value!;
+        Assert.Contains(responses, r => r.Error == "qr.code.used");
+        Assert.Equal("Table 1", (await access.CheckAsync(grant.Token, default)).Value!.TableName);
+        await db.Database.ExecuteSqlRawAsync("UPDATE seating.PhienSuDung SET BanHienTaiId=2 WHERE Id=1");
+        Assert.Equal("Table 2", (await access.CheckAsync(grant.Token, default)).Value!.TableName);
+        await db.Database.ExecuteSqlRawAsync("UPDATE seating.PhienSuDung SET DongLuc=SYSUTCDATETIME(), NguoiDongId=NguoiMoId WHERE Id=1");
+        Assert.Equal("qr.token.revoked", (await access.CheckAsync(grant.Token, default)).Error);
+    }
+
+    [SqlServerFact]
+    public async Task Qr_expiry_revocation_and_a_reopened_table_never_resurrect_an_old_grant()
+    {
+        await SeedTablesAsync();
+        await using var db = CreateContext();
+        await OpenAsync(db);
+        var clock = new GuestClock(DateTimeOffset.UtcNow);
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ConnectionStrings:Restaurant"] = connectionString }).Build());
+        services.AddSingleton<TimeProvider>(clock);
+        services.AddSeatingModule();
+        services.AddSingleton<IBusinessAudit>(TestBusinessAudit.Instance);
+        services.AddSingleton<IBusinessDayDirectory>(new SeatingTestDayDirectory(
+            Guid.Parse("22222222-2222-2222-2222-222222222222")));
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<IGuestAccess>();
+        Assert.Equal("qr.code.invalid", (await access.ExchangeAsync(new("qr-1", "qr-1"), default)).Error);
+        var expired = (await access.InviteAsync(1, Guid.NewGuid(), default)).Value!;
+        clock.Now = clock.Now.AddMinutes(11);
+        Assert.Equal("qr.code.expired", (await access.ExchangeAsync(new("qr-1", expired.JoinCode), default)).Error);
+
+        var revokedInvite = (await access.InviteAsync(1, Guid.NewGuid(), default)).Value!;
+        await db.Database.ExecuteSqlRawAsync("UPDATE seating.MaThamGiaPhien SET ThuHoiLuc=SYSUTCDATETIME()");
+        Assert.Equal("qr.code.invalid", (await access.ExchangeAsync(new("qr-1", revokedInvite.JoinCode), default)).Error);
+        var invite = (await access.InviteAsync(1, Guid.NewGuid(), default)).Value!;
+        Assert.Equal("qr.code.invalid", (await access.ExchangeAsync(new("qr-2", invite.JoinCode), default)).Error);
+        var token = (await access.ExchangeAsync(new("qr-1", invite.JoinCode), default)).Value!;
+        clock.Now = clock.Now.AddHours(4).AddSeconds(1);
+        Assert.Equal("qr.token.expired", (await access.CheckAsync(token.Token, default)).Error);
+
+        var currentInvite = (await access.InviteAsync(1, Guid.NewGuid(), default)).Value!;
+        var current = (await access.ExchangeAsync(new("qr-1", currentInvite.JoinCode), default)).Value!;
+        await db.Database.ExecuteSqlRawAsync("UPDATE seating.QuyenTruyCapKhach SET ThuHoiLuc=SYSUTCDATETIME()");
+        Assert.Equal("qr.token.revoked", (await access.CheckAsync(current.Token, default)).Error);
+
+        var finalInvite = (await access.InviteAsync(1, Guid.NewGuid(), default)).Value!;
+        var finalToken = (await access.ExchangeAsync(new("qr-1", finalInvite.JoinCode), default)).Value!;
+        await db.Database.ExecuteSqlRawAsync("UPDATE seating.PhienSuDung SET DongLuc=SYSUTCDATETIME(),NguoiDongId=NguoiMoId WHERE Id=1");
+        await OpenAsync(db);
+        Assert.Equal("qr.token.revoked", (await access.CheckAsync(finalToken.Token, default)).Error);
+    }
+
+    private sealed class GuestClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 
     [SqlServerFact]
     public async Task Concurrent_opens_allow_exactly_one_active_session()

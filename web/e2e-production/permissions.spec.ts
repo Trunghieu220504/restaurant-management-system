@@ -34,8 +34,29 @@ test("granted menu/report permissions allow routes; revocation hides menu and bl
     page,
 }) => {
     const state = await mockIdentity(page, {
+        roles: ["Manager"],
         permissions: ["catalog.availability.manage", "reporting.read"],
     });
+    await page.route("**/api/catalog/menu", (route) =>
+        route.fulfill({ json: { groups: [], items: [], optionGroups: [] } }),
+    );
+    await page.route("**/api/catalog/availability", (route) =>
+        route.fulfill({ json: { businessDayId: null, soldOut: [] } }),
+    );
+    await page.route("**/api/reporting/daily**", (route) =>
+        route.fulfill({
+            json: {
+                days: [],
+                methods: [],
+                items: [],
+                stock: [],
+                netRevenue: 0,
+                cost: 0,
+                grossProfit: 0,
+                drawerPurchases: 0,
+            },
+        }),
+    );
     await page.goto("/more");
     await expect(page.locator('a[href="/reports"]').last()).toBeVisible();
     await expect(page.locator('a[href="/menu"]').first()).toBeVisible();
@@ -43,7 +64,7 @@ test("granted menu/report permissions allow routes; revocation hides menu and bl
     await page.locator('a[href="/reports"]').last().click();
     await expect(page).toHaveURL(/\/reports$/);
     await expect(
-        page.getByRole("heading", { name: "Báo cáo KD", exact: true }),
+        page.getByRole("heading", { name: "Báo cáo kinh doanh", exact: true }),
     ).toBeVisible();
     await expect(
         page.getByRole("heading", { name: "Bạn không có quyền truy cập" }),
@@ -51,7 +72,7 @@ test("granted menu/report permissions allow routes; revocation hides menu and bl
     await page.locator('a[href="/menu"]').first().click();
     await expect(page).toHaveURL(/\/menu$/);
     await expect(
-        page.getByRole("heading", { name: "QL món ăn" }),
+        page.getByRole("heading", { name: "Trạng thái món", exact: true }),
     ).toBeVisible();
     await expect(
         page.getByRole("heading", { name: "Bạn không có quyền truy cập" }),
@@ -70,6 +91,7 @@ test("MVP navigation omits retired prototype pages and preserves mobile access",
 }) => {
     const retiredRoutes = ["/customers", "/promotions", "/stores", "/settings"];
     await mockIdentity(page, {
+        roles: ["Manager"],
         permissions: [
             "catalog.menu.manage",
             "fulfillment.kitchen.process",
@@ -81,7 +103,7 @@ test("MVP navigation omits retired prototype pages and preserves mobile access",
 
     await page.goto("/");
     await expect(
-        page.getByRole("heading", { name: "Truy cập nhanh" }),
+        page.getByRole("heading", { name: "Không gian làm việc" }),
     ).toBeVisible();
     for (const path of retiredRoutes) {
         await expect(page.locator(`a[href="${path}"]`)).toHaveCount(0);

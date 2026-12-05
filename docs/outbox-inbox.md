@@ -9,7 +9,7 @@ Triển khai mục 5 của `docs/adr/ADR-01-shared-foundation.md`. Phát sự ki
 |---|---|---|
 | `IntegrationEvent<T>`, `IOutboxWriter` | `Shared.Contracts` | Phong bì sự kiện và lệnh xếp hàng trong unit of work hiện tại |
 | `StoredIntegrationEvent`, `IIntegrationEventHandler`, `IntegrationEventJson` | `Shared.Contracts` | Sự kiện đã lưu (payload JSON), giao diện consumer, (de)serialize payload |
-| Bảng `[schema].[Outbox]` + `OutboxEntry` + writer | Infrastructure của module sinh sự kiện (hiện: **Sales**) | Ghi sự kiện cùng `SaveChanges` với dữ liệu nghiệp vụ |
+| Bảng `[schema].[Outbox]` + `OutboxEntry` + writer | Infrastructure của module sinh sự kiện (hiện: **Sales**, **SalesDay**, **Fulfillment**, **Catalog**) | Ghi sự kiện cùng `SaveChanges` với dữ liệu nghiệp vụ |
 | `OutboxStore`, `OutboxDispatcher` | `Shared.SqlServer` | Thuê (lease) bản ghi đến hạn, phát, đánh dấu xong/lỗi |
 | `InboxStore` + bảng `[schema].[Inbox]` | `Shared.SqlServer` + module nhận | Chặn xử lý lặp theo (Consumer, EventId) |
 | `OutboxDispatcherService` | Host | `BackgroundService`, **tắt mặc định** (`Outbox:Enabled=true` để bật) |
@@ -79,12 +79,26 @@ bằng migration của mình (Fulfillment: `InitialFulfillment`, HIE-3.4).
 
 ## Chưa làm (cố ý)
 
-- Chỉ **Sales** có bảng Outbox. Seating chưa có sự kiện; Fulfillment nhận Outbox/Inbox cùng `InitialFulfillment`
-  (HIE-3.4). Thêm module khác phải thêm bảng, writer riêng, và schema vào danh sách trong `OutboxDispatcherService`.
+- **Sales** có bảng Outbox và writer; **Fulfillment** có Outbox + Inbox (xem `docs/fulfillment-initial.md`); **Catalog** có Outbox cho sự kiện hết món (xem `docs/api/catalog-availability-realtime.md`). Seating chưa có sự kiện.
+  Thêm module khác phải thêm bảng, writer riêng, và schema vào danh sách trong `OutboxDispatcherService`.
 - Một DI container chỉ resolve được **một** `IOutboxWriter`. Khi module thứ hai cần ghi sự kiện, tách interface
   theo module (không đổi hợp đồng `Shared.Contracts`) hoặc dùng keyed service.
 - Chưa có dọn dẹp bản ghi đã xử lý (retention), chưa có endpoint/giám sát bản ghi park, chưa kiểm thử tải.
-- Chưa có handler thật: dispatcher tắt mặc định và chưa nên bật cho đến khi HIE-3.4/HIE-4.2 đăng ký consumer.
+- Dispatcher vẫn tắt mặc định trong code (`Outbox__Enabled=true` để bật); các file compose staging, demo và production đã bật sẵn. Mọi loại sự kiện mà module ghi vào Outbox đều phải có handler,
+  nếu không bản ghi sẽ bị park. Danh sách hiện tại:
+
+  | Sự kiện | Handler | Việc làm |
+  |---|---|---|
+  | `sales.batch_confirmed` | `BatchConfirmedHandler` (Fulfillment) | Tạo phiếu chế biến cho từng phần món của đợt đã xác nhận |
+  | `sales.portion.cancelled` | `PortionCancelledHandler` (Fulfillment) | Hủy các phiếu còn mở (Mới / Đang làm / Sẵn sàng) của phần món; từ chối sự cố đang chờ duyệt trên các phiếu đó; phiếu đã giao giữ nguyên |
+  | `sales.portion.edited` | `AcknowledgedEventHandler` (Host) | Không làm gì: chỉ sửa ghi chú phần món khi đợt còn "chờ", lúc đó chưa có phiếu |
+  | `salesday.day.closed` | `AcknowledgedEventHandler` (Host) | Không làm gì: chưa module nào giữ trạng thái phụ thuộc vào việc chốt ngày |
+  | `fulfillment.ticket_changed` | `TicketChangedHandler` (Host, HIE-4.2) | Đẩy realtime `TicketChanged` |
+  | `catalog.availability_changed` | `AvailabilityChangedHandler` (Host, HIE-4.3) | Đẩy realtime `AvailabilityChanged` |
+
+  Khi một module cần phản ứng với `sales.portion.edited` hoặc `salesday.day.closed`, thay `AcknowledgedEventHandler` bằng handler thật
+  (Inbox + giao dịch) thay vì thêm handler thứ hai song song.
+  Test `Every_event_a_module_outbox_publishes_has_a_registered_handler` giữ danh sách này khớp với DI.
   `OutboxDispatcherService` chưa có test riêng (chỉ lõi `OutboxDispatcher` được kiểm thử trên SQL Server).
 - Bằng chứng kiểm thử: `tests/Restaurant.IntegrationTests/OutboxInboxSqlServerTests.cs`, chạy trên SQL Server thật
   (cần `IDENTITY_TEST_SQLSERVER`; không có biến này test bị bỏ qua).

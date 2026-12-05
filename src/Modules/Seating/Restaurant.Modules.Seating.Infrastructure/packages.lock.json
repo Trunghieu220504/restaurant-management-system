@@ -362,7 +362,13 @@
           "Restaurant.Modules.Seating.Domain": "[1.0.0, )"
         }
       },
+      "restaurant.modules.seating.contracts": {
+        "type": "Project"
+      },
       "restaurant.modules.seating.domain": {
+        "type": "Project"
+      },
+      "restaurant.shared.contracts": {
         "type": "Project"
       },
       "System.Security.Cryptography.Pkcs": {

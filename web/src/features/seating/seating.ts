@@ -59,7 +59,8 @@ const messages = {
     unavailable: "Không thể kết nối dịch vụ bàn. Vui lòng tải lại.",
     duplicateCode: "Mã đã được sử dụng. Vui lòng nhập mã khác.",
     invalidInput: "Kiểm tra lại các trường bắt buộc và độ dài nội dung.",
-    areaHasTables: "Hãy chuyển hoặc lưu trữ các bàn trong khu vực trước.",
+    areaHasTables:
+        "Hãy chuyển hoặc xóa các bàn đang hoạt động trong khu vực trước.",
     tableOccupied: "Bàn đang dùng. Hãy chọn bàn trống hoặc tải lại sơ đồ.",
     stale: "Dữ liệu đã thay đổi. Hãy đóng biểu mẫu và tải lại sơ đồ.",
 } as const;

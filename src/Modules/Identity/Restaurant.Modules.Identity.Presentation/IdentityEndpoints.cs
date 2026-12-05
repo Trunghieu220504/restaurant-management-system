@@ -51,12 +51,12 @@ public static class IdentityEndpoints
             IIdentityAuthentication service, CancellationToken ct) =>
         {
             if (!TryGetSession(context, out var userId, out var sessionId)) return Results.Unauthorized();
-            if (!AuthenticationInput.IsValid(request)) return Results.Problem(statusCode: 400, title: "Invalid password input.");
+            if (!AuthenticationInput.IsValid(request)) return Results.Problem(statusCode: 400, title: "Invalid credential input.");
             return await service.ChangePasswordAsync(userId, sessionId, request, ct) switch
             {
                 AccountMutationResult.Success => ClearedNoContent(context),
                 AccountMutationResult.Unauthorized => Results.Unauthorized(),
-                _ => Results.Problem(statusCode: 400, title: "Password change rejected. Check the current password and new password policy.")
+                _ => Results.Problem(statusCode: 400, title: "Credential change rejected. Check the current password, new password and requested user name.")
             };
         }).RequireRateLimiting("identity-password").WithName("IdentityChangePassword")
             .Produces(204).ProducesProblem(400).Produces(401).Produces(429);

@@ -1,0 +1,355 @@
+{
+  "origin": "http://localhost:3187",
+  "localOnly": true,
+  "sourceRevision": "c5a1aea0d480442dd6d79a91a677c4d94a143792",
+  "baselineRevision": "d96e1cca",
+  "latestChecks": [
+    {
+      "id": "SETUP",
+      "title": "Dữ liệu chuẩn bị được ghi thật vào SQL qua API",
+      "status": "PASS",
+      "ms": 15468,
+      "detail": {
+        "day": "2026-12-04",
+        "orderId": 1,
+        "stations": [
+          "BEP",
+          "BAR"
+        ],
+        "data": "Local SQL, no mocks"
+      }
+    },
+    {
+      "id": "ROLES",
+      "title": "Năm vai trò đăng nhập và phân quyền đúng",
+      "status": "PASS",
+      "ms": 492,
+      "detail": {
+        "adminLanding": "/staff",
+        "adminFinance": 403,
+        "barKitchen": 403
+      }
+    },
+    {
+      "id": "CART",
+      "title": "Soạn nhiều món, giữ đúng đơn, gửi một đợt thật",
+      "status": "PASS",
+      "ms": 4208,
+      "detail": {
+        "batchCount": 2,
+        "secondBatchPortions": 2
+      }
+    },
+    {
+      "id": "AVAILABILITY",
+      "title": "Hết tạm được đồng bộ vào gọi món và mở bán lại đúng",
+      "status": "PASS",
+      "ms": 4364,
+      "detail": {
+        "soldOutBlocksOrder": true,
+        "restockWorks": true,
+        "catalogRemainsActive": true
+      }
+    },
+    {
+      "id": "SIGNALR",
+      "title": "Bếp và Bar nhận phiếu và xử lý đúng trạm qua SignalR",
+      "status": "PASS",
+      "ms": 7662,
+      "detail": {
+        "stations": 2,
+        "portions": 4
+      }
+    },
+    {
+      "id": "INCIDENT",
+      "title": "Hộp sự cố giữ focus, Bếp gửi và Quản lý xử lý bằng API thật",
+      "status": "PASS",
+      "ms": 3235,
+      "detail": {
+        "focusTrap": true,
+        "escapeReturnsFocus": true,
+        "reported": true,
+        "managerRejected": true
+      }
+    },
+    {
+      "id": "SERVE",
+      "title": "Nhân viên giao đủ bốn phần và backend xác nhận",
+      "status": "PASS",
+      "ms": 3596,
+      "detail": {
+        "served": 4
+      }
+    },
+    {
+      "id": "TRANSFER",
+      "title": "Khoản chuyển khoản chờ được giữ riêng và hủy đúng",
+      "status": "PASS",
+      "ms": 3186,
+      "detail": {
+        "reservedBeforeCancel": 80000,
+        "collectWhileReserved": false
+      }
+    },
+    {
+      "id": "CASH",
+      "title": "Thu tiền mặt, tính tiền trả khách và ẩn form sau thu đủ",
+      "status": "PASS",
+      "ms": 1555,
+      "detail": {
+        "netCollected": 80000,
+        "due": 0,
+        "change": 50000,
+        "payments": [
+          {
+            "status": "HUY",
+            "method": "CHUYEN_KHOAN",
+            "amount": 80000
+          },
+          {
+            "status": "THANH_CONG",
+            "method": "TIEN_MAT",
+            "amount": 80000
+          }
+        ]
+      }
+    },
+    {
+      "id": "CLOSE",
+      "title": "Đóng đơn và phiên bàn độc lập bằng UI",
+      "status": "PASS",
+      "ms": 3742,
+      "detail": {
+        "orderClosed": true,
+        "sessionClosed": true
+      }
+    },
+    {
+      "id": "COUNTS",
+      "title": "Nhân viên lưu nháp, Quản lý duyệt đúng giá trị đã lưu",
+      "status": "PASS",
+      "ms": 5150,
+      "detail": {
+        "count": 2,
+        "staffApproveVisible": false,
+        "quantities": "Seed opening stock; does not validate nonzero costing"
+      }
+    },
+    {
+      "id": "ACCOUNTS",
+      "title": "Quản lý tạo và khóa cấp dưới; Admin thấy đúng quyền cấp vai trò",
+      "status": "PASS",
+      "ms": 5354,
+      "detail": {
+        "managerEscalation": 403,
+        "lockedLogin": 401,
+        "adminRoleChoices": true,
+        "disposableAccountLocked": true
+      }
+    },
+    {
+      "id": "FINALIZE",
+      "title": "Chốt ngày và báo cáo giữ nguyên sau tải lại",
+      "status": "PASS",
+      "ms": 6735,
+      "detail": {
+        "netRevenue": 80000,
+        "expectedCash": 580000,
+        "difference": 0
+      }
+    },
+    {
+      "id": "LAYOUT",
+      "title": "Mọi vai trò không tràn ngang tại bốn kích thước",
+      "status": "PASS",
+      "ms": 106899,
+      "detail": {
+        "measurements": 92,
+        "overflow": 0
+      }
+    },
+    {
+      "id": "INVENTORY-READ",
+      "title": "Kiểm kê không gọi API danh mục sai quyền và không hiện Forbidden",
+      "status": "PASS",
+      "ms": 20237,
+      "detail": [
+        {
+          "role": "Staff",
+          "catalogRequests": 0,
+          "alerts": 0,
+          "day": "Closed acceptance day"
+        },
+        {
+          "role": "Kitchen",
+          "catalogRequests": 0,
+          "alerts": 0,
+          "day": "Closed acceptance day"
+        },
+        {
+          "role": "Bar",
+          "catalogRequests": 0,
+          "alerts": 0,
+          "day": "Closed acceptance day"
+        },
+        {
+          "role": "Manager",
+          "catalogRequests": 1,
+          "alerts": 0,
+          "day": "Closed acceptance day"
+        }
+      ]
+    }
+  ],
+  "browserRegression": {
+    "passed": 66,
+    "fixtures": true
+  },
+  "unit": {
+    "passed": 88
+  },
+  "runtimeErrors": [],
+  "images": [
+    {
+      "file": "before-staff-orders-desktop.png",
+      "description": "TRƯỚC. Bản Docker trước đợt sửa; dữ liệu SQL cục bộ.",
+      "sha256": "d04687242f769d4f37bc1a7daad1098acd304f78c52bd1d1e6767dd09c080da5"
+    },
+    {
+      "file": "after-staff-orders-desktop.png",
+      "description": "SAU. Giao diện đã triển khai với backend thật; cùng DB nền.",
+      "sha256": "9bc71a8bd2ff214e2734159b21194c24978b7a52420420d611561a5d98e782fd"
+    },
+    {
+      "file": "before-kitchen-desktop.png",
+      "description": "TRƯỚC. Bản Docker trước đợt sửa; dữ liệu SQL cục bộ.",
+      "sha256": "e14b6a4989a02bea646e52dbdce141d994ef4e5f74e87c9aeca7d5847be5fe74"
+    },
+    {
+      "file": "after-kitchen-desktop.png",
+      "description": "SAU. Giao diện đã triển khai với backend thật; cùng DB nền.",
+      "sha256": "989006847f26522c792c98440ddfe8b0c36087a0e8cdee3b642a10e75d6b799d"
+    },
+    {
+      "file": "before-bar-desktop.png",
+      "description": "TRƯỚC. Bản Docker trước đợt sửa; dữ liệu SQL cục bộ.",
+      "sha256": "d78df60e49de1b293f129b689a9009a1270d631a3b505e878c7d3cffccce5ec7"
+    },
+    {
+      "file": "after-bar-desktop.png",
+      "description": "SAU. Giao diện đã triển khai với backend thật; cùng DB nền.",
+      "sha256": "b988e296b5ed86c929e32f3c8773d52e78072b15651d26e2e71490e27946298c"
+    },
+    {
+      "file": "before-staff-payment-desktop.png",
+      "description": "TRƯỚC. Bản Docker trước đợt sửa; dữ liệu SQL cục bộ.",
+      "sha256": "c003df55981fba1c12d63680bd8e50eab5e96e118f4ca3922d8bcbd6dfd62d7b"
+    },
+    {
+      "file": "after-staff-payment-desktop.png",
+      "description": "SAU. Giao diện đã triển khai với backend thật; cùng DB nền.",
+      "sha256": "776128dd4e2584dd1315b0eb9b67698955aeb134512940865d67913b42aac042"
+    },
+    {
+      "file": "before-staff-counts-desktop.png",
+      "description": "TRƯỚC. Bản Docker trước đợt sửa; dữ liệu SQL cục bộ.",
+      "sha256": "5ac77df1934201fea04551f44d3fac9a61a9cac1c271074780f7114d36015a67"
+    },
+    {
+      "file": "after-staff-counts-desktop.png",
+      "description": "SAU. Cùng DB đã chốt ngày; không gọi catalog sai quyền, không còn Forbidden.",
+      "sha256": "2357bbd0125ddf36f965c029b58314302e223f8e5e6806880d42fb56a42c8636"
+    },
+    {
+      "file": "before-staff-menu-desktop.png",
+      "description": "TRƯỚC. Bản Docker trước đợt sửa; dữ liệu SQL cục bộ.",
+      "sha256": "ebfd60a4fccf14caa9e202bb7840cea1903ae498494800431aedeabaaf4a7161"
+    },
+    {
+      "file": "after-staff-menu-desktop.png",
+      "description": "SAU. Giao diện đã triển khai với backend thật; cùng DB nền.",
+      "sha256": "3fb2873f0e735dc3fe5692ce2bcc611a1c6d6de7fd3257719c16e748e63b05c0"
+    },
+    {
+      "file": "before-profile-desktop.png",
+      "description": "TRƯỚC. Bản Docker trước đợt sửa; dữ liệu SQL cục bộ.",
+      "sha256": "83ba36b372f7d333f69966514f4cdc7a216e4047e4197e9fed1918dcaa6bb3ff"
+    },
+    {
+      "file": "after-profile-desktop.png",
+      "description": "SAU. Giao diện đã triển khai với backend thật; cùng DB nền.",
+      "sha256": "6052420b11ad49a2ecbab08748bc1b4023a8409fd0fab23c8eb5a895bc40d89e"
+    },
+    {
+      "file": "before-staff-orders-mobile.png",
+      "description": "before Gọi món trên điện thoại",
+      "sha256": "af05d1d62910af1071edd430fe00757fd67d21e3e54ab672926e7f9f2f1b3ae4"
+    },
+    {
+      "file": "after-staff-orders-mobile.png",
+      "description": "after Gọi món trên điện thoại",
+      "sha256": "036079a3be126564f36ea6779e8cd34a4bc71a73cebf8413d4d0ae2569efb002"
+    },
+    {
+      "file": "before-kitchen-mobile.png",
+      "description": "before Phiếu Bếp trên điện thoại",
+      "sha256": "89ab000c59ac46a0f8469b9331ec25cfb978e6b0eb4cd20225733bbbe01f8f1c"
+    },
+    {
+      "file": "after-kitchen-mobile.png",
+      "description": "after Phiếu Bếp trên điện thoại",
+      "sha256": "29cc613084ff14bea848cfe30395d205727a2ddc44db1e45b2533ea158650545"
+    },
+    {
+      "file": "before-staff-counts-mobile.png",
+      "description": "before Kiểm kê trên điện thoại",
+      "sha256": "9e79ece7854683dc750eb3a7e66c9bfb136dd458a5700628a642f786383928fb"
+    },
+    {
+      "file": "after-staff-counts-mobile.png",
+      "description": "after Kiểm kê trên điện thoại",
+      "sha256": "01ba5b69ad81b927764266e6a4da972a82f9e4e9768ae0303b46d527831e8d99"
+    },
+    {
+      "file": "before-profile-mobile.png",
+      "description": "before Hồ sơ trên điện thoại",
+      "sha256": "c8714c3c104579830a7b196ab6593bd0b7fede1fe61a6e4fed9d6ff111f26853"
+    },
+    {
+      "file": "after-profile-mobile.png",
+      "description": "after Hồ sơ trên điện thoại",
+      "sha256": "a446600c2144e6738bc12dcb865899ba99175095605fee087cfd8ae776a3c098"
+    },
+    {
+      "file": "after-admin-role-form.png",
+      "description": "SAU. Vai trò trên form Admin đúng theo Identity; tài khoản demo riêng, không phải hai.manager.",
+      "sha256": "986e0b64c09607d0a658188fe091c10d03e7e4b7b8169b7a6e5340c5ee34b38c"
+    },
+    {
+      "file": "after-incident-dialog.png",
+      "description": "SAU. Sự cố đã lưu trên backend; các trường và danh sách phiếu lấy từ API thật.",
+      "sha256": "1c1a032e03158a252960491017b18702c65307c1d3c3ab58dfc188b7139a982c"
+    },
+    {
+      "file": "after-draft-desktop.png",
+      "description": "SAU. Đợt đang soạn trước khi gửi; sau đó đã được lưu và xác nhận trên SQL.",
+      "sha256": "62a3e6e4b4cd93127348038e2ceaf7e2a35b0191342217f3227e3520fb8c3162"
+    },
+    {
+      "file": "after-counts-approved.png",
+      "description": "SAU. Quản lý duyệt hai số đếm thật trước khi chốt ngày.",
+      "sha256": "7838250b8b662d29338b7c0273198ece11c9e19023c667efc4b6d2b1256c0e00"
+    },
+    {
+      "file": "after-transfer-pending.png",
+      "description": "SAU. Chuyển khoản chờ được ghi thật trong Billing; chưa tính là đã thu.",
+      "sha256": "673e58c0a08eeebec832ed1a4dc2b5fa81b8022d0b320c417d56de2d4b3bc0c0"
+    },
+    {
+      "file": "after-paid-desktop.png",
+      "description": "SAU. Hóa đơn đã thu đủ và nút đóng đơn; ảnh chụp trước khi đóng phiên/chốt ngày.",
+      "sha256": "320ad750a012f4cabb03854d08ba2a0a79f70617d65c91b10d3850586052a48f"
+    }
+  ]
+}
