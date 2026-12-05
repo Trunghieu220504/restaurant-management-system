@@ -72,11 +72,11 @@ internal static class GuestOrders
                                join order in sales.Orders on b.DonHangId equals order.Id
                                where b.Id == id && b.QuyenTruyCapKhachId == session.GrantId &&
                                    order.PhienSuDungId == session.SessionId
-                               select new { b.Id, b.TrangThai }).SingleOrDefaultAsync(ct);
+                               select new { b.Id, b.TrangThai, OrderClosed = order.TrangThai == OrderStatus.Closed }).SingleOrDefaultAsync(ct);
             if (batch is null) return Problem(SalesErrors.BatchNotFound, 404);
             var receipt = GuestBatchReceipt.From(batch.Id, batch.TrangThai);
             if (batch.TrangThai == BatchStatus.Confirmed)
-                receipt = receipt with { Progress = await ReadProgressAsync(batch.Id, sales, fulfillment, ct) };
+                receipt = receipt with { Progress = await ReadProgressAsync(batch.Id, batch.OrderClosed, sales, fulfillment, ct) };
             return Results.Ok(receipt);
         }).RequireRateLimiting("qr-read").WithName("GuestTrackBatch").Produces<GuestBatchReceipt>()
             .ProducesProblem(401).ProducesProblem(404).ProducesProblem(429);
@@ -101,7 +101,7 @@ internal static class GuestOrders
             .ProducesProblem(401).ProducesProblem(404).ProducesProblem(409).ProducesProblem(429);
     }
 
-    private static async Task<GuestBatchProgress> ReadProgressAsync(long batchId, SalesDbContext sales,
+    private static async Task<GuestBatchProgress> ReadProgressAsync(long batchId, bool orderClosed, SalesDbContext sales,
         FulfillmentDbContext fulfillment, CancellationToken ct)
     {
         var portions = await sales.Portions.AsNoTracking().Where(portion => portion.DotGoiMonId == batchId)
@@ -119,7 +119,7 @@ internal static class GuestOrders
         {
             0 => BatchStatus.Confirmed,
             _ when cancelled == portions.Length => BatchStatus.Cancelled,
-            _ when remaining == 0 => "DA_PHUC_VU",
+            _ when remaining == 0 => orderClosed ? "DA_HOAN_TAT" : "DA_PHUC_VU",
             _ when statuses.Count(state => state == TicketStatus.Ready) == remaining => TicketStatus.Ready,
             _ when statuses.Any(state => state is TicketStatus.InProgress or TicketStatus.Ready or TicketStatus.Served or TicketStatus.Failed)
                 => TicketStatus.InProgress,

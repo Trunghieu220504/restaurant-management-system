@@ -212,7 +212,7 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
         Assert.Null((await ledger.CollectAsync(invoiceId, new(bill.BusinessDayId, "TIEN_MAT", amount, amount, null),
             manager, Guid.NewGuid(), default)).Error);
         Assert.Null((await provider.GetRequiredService<ICloseOrder>().CloseAsync(order.Id, bill.BusinessDayId, default)).Error);
-        await AssertProgress("DA_PHUC_VU", 1);
+        await AssertProgress("DA_HOAN_TAT", 1);
 
         var lookup = "/api/billing/invoice-lookup?code=";
         using var unauthorized = await client.GetAsync(lookup + order.MaDon);

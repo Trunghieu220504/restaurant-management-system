@@ -57,7 +57,9 @@ test("QR restores a draft, tracks preparation and purges the draft when access i
                 status: progress === "CHO_XAC_NHAN" ? progress : "DA_XAC_NHAN",
                 progress: {
                     status: progress,
-                    served: progress === "DA_PHUC_VU" ? 1 : 0,
+                    served: ["DA_PHUC_VU", "DA_HOAN_TAT"].includes(progress)
+                        ? 1
+                        : 0,
                     total: 1,
                     cancelled: 0,
                 },
@@ -97,13 +99,14 @@ test("QR restores a draft, tracks preparation and purges the draft when access i
         ["DANG_LAM", "Đang chế biến"],
         ["SAN_SANG", "Sẵn sàng phục vụ"],
         ["DA_PHUC_VU", "Đã phục vụ"],
+        ["DA_HOAN_TAT", "Đã hoàn tất"],
     ]) {
         progress = code;
         await page.clock.runFor(5100);
         await expect(page.getByText("Đợt vừa gửi · " + label)).toBeVisible();
     }
     await page.reload();
-    await expect(page.getByText("Đợt vừa gửi · Đã phục vụ")).toBeVisible();
+    await expect(page.getByText("Đợt vừa gửi · Đã hoàn tất")).toBeVisible();
     await page
         .getByRole("button", { name: "Chọn", exact: true })
         .first()
@@ -112,7 +115,7 @@ test("QR restores a draft, tracks preparation and purges the draft when access i
     await page.clock.runFor(21000);
     await expect(page.getByRole("status")).toContainText("Phiên bàn đã đóng");
     await expect(page.getByText("Giỏ món · 1 phần")).toHaveCount(0);
-    await expect(page.getByText("Đợt vừa gửi · Đã phục vụ")).toHaveCount(0);
+    await expect(page.getByText("Đợt vừa gửi · Đã hoàn tất")).toHaveCount(0);
     await expect(
         page.getByRole("heading", { name: "Trà đào · Ly" }),
     ).toBeVisible();

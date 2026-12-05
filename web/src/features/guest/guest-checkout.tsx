@@ -32,8 +32,12 @@ const statuses: Record<string, string> = {
     DANG_LAM: "Đang chế biến",
     SAN_SANG: "Sẵn sàng phục vụ",
     DA_PHUC_VU: "Đã phục vụ",
+    DA_HOAN_TAT: "Đã hoàn tất",
 };
 const finalStatuses = ["DA_TU_CHOI", "DA_HUY", "HUY"];
+const isFinished = (receipt: Receipt) =>
+    finalStatuses.includes(receipt.status) ||
+    receipt.progress?.status === "DA_HOAN_TAT";
 const endpoint = "/api/public/guest-access/batches";
 
 function waitMs(r: Response) {
@@ -93,7 +97,7 @@ export function GuestCheckout({
         return () => clearTimeout(timer);
     }, [until]);
     const id = receipt?.id;
-    const finished = !!receipt && finalStatuses.includes(receipt.status);
+    const finished = !!receipt && isFinished(receipt);
     useEffect(() => {
         // A poll still in flight must not overwrite the result of a cancellation.
         if (!client || !id || denied || withdrawing || finished) return;
@@ -130,7 +134,7 @@ export function GuestCheckout({
                     if (controller.signal.aborted) return;
                     setReceipt(data);
                     setTracking("");
-                    if (finalStatuses.includes(data.status)) return;
+                    if (isFinished(data)) return;
                 }
             } catch {
                 if (controller.signal.aborted) return;
