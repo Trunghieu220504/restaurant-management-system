@@ -28,6 +28,9 @@ Development: `/openapi/v1.json`. Chưa có Swagger UI. `/health/ready` cần SQL
 host không tự tạo database hoặc chạy migration. Endpoint `/api/system/modules`
 cần JWT có role `Admin`; base chưa có endpoint phát hành token.
 
+Chạy đầy đủ API + web trên máy phát triển (migrate database, tạo tài khoản đầu tiên): xem
+[hướng dẫn chạy local](docs/huong-dan-chay-local.md).
+
 Xem [cấu trúc và cấu hình backend](docs/backend-foundation.md),
 [Git workflow](CONTRIBUTING.md) và [GitHub Actions](.github/workflows/backend-ci.yml).
 
