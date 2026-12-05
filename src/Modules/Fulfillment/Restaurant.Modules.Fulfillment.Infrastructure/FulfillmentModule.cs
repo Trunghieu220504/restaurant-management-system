@@ -19,6 +19,7 @@ public static class FulfillmentModule
         });
 
         services.AddScoped<IIntegrationEventHandler, Messaging.BatchConfirmedHandler>();
+        services.AddScoped<IIntegrationEventHandler, Messaging.PortionCancelledHandler>();
         services.AddScoped<IFulfillmentService, FulfillmentService>();
         services.AddScoped<IFulfillmentIncidents, FulfillmentIncidents>();
 

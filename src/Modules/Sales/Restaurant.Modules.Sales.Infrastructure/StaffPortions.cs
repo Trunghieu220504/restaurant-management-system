@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Restaurant.Modules.Sales.Application;
+using Restaurant.Modules.Sales.Contracts;
 using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Infrastructure.Persistence;
 using Restaurant.Shared.Contracts;
@@ -49,8 +50,8 @@ internal sealed class StaffPortions(SalesDbContext db, IStaffPortionDay days, IO
             portion.GhiChu == (string.IsNullOrWhiteSpace(change.Note) ? null : change.Note.Trim())) return null;
         var result = cancel ? orderToChange.CancelPortion(owner.SoDot, id) : orderToChange.EditPendingNote(owner.SoDot, id, change.Note);
         if (!result.Succeeded) return result.Error;
-        var message = new IntegrationEvent<object>(Guid.NewGuid(), DateTimeOffset.UtcNow,
-            cancel ? "sales.portion.cancelled" : "sales.portion.edited", 1, new { PortionId = id, OrderId = owner.Id, ActorId = actor, owner.NgayBanId, Reason = reason });
+        var message = new IntegrationEvent<PortionChanged>(Guid.NewGuid(), DateTimeOffset.UtcNow,
+            cancel ? "sales.portion.cancelled" : "sales.portion.edited", 1, new PortionChanged(id, owner.Id, actor, owner.NgayBanId, reason));
         await outbox.EnqueueAsync(message, owner.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), orderToChange.SoLanCapNhat, ct);
         try
         {

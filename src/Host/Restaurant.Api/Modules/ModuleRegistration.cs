@@ -53,6 +53,11 @@ public static class ModuleRegistration
         services.AddScoped<Restaurant.Modules.Fulfillment.Application.IOperationsSnapshot, OperationsSnapshotReader>();
         services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, TicketChangedHandler>();
         services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, AvailabilityChangedHandler>();
+        // Published for future consumers; no module keeps state that depends on them today (see docs/outbox-inbox.md).
+        // sales.portion.edited only changes the note of a Pending portion, which has no ticket yet.
+        // salesday.day.closed is a fact about a day that can only close once its orders are settled.
+        services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("sales.portion.edited"));
+        services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("salesday.day.closed"));
         services.AddBillingModule();
         services.AddScoped<Restaurant.Modules.Billing.Application.ICloseOrder, OrderClosing>();
         services.AddInventoryModule();

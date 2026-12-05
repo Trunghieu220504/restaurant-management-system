@@ -102,7 +102,7 @@ public sealed class OperationsSqlServerTests : IAsyncLifetime
         for (var attempt = 0; attempt < 2; attempt++)
         {
             await using var scope = provider.CreateAsyncScope();
-            var handler = scope.ServiceProvider.GetServices<IIntegrationEventHandler>().Single();
+            var handler = scope.ServiceProvider.GetServices<IIntegrationEventHandler>().Single(x => x.EventType == message.Type);
             await handler.HandleAsync(message, default);
         }
         await using var db = Db();

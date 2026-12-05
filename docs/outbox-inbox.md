@@ -84,7 +84,21 @@ bằng migration của mình (Fulfillment: `InitialFulfillment`, HIE-3.4).
 - Một DI container chỉ resolve được **một** `IOutboxWriter`. Khi module thứ hai cần ghi sự kiện, tách interface
   theo module (không đổi hợp đồng `Shared.Contracts`) hoặc dùng keyed service.
 - Chưa có dọn dẹp bản ghi đã xử lý (retention), chưa có endpoint/giám sát bản ghi park, chưa kiểm thử tải.
-- Handler thật đã có: `TicketChangedHandler` (HIE-4.2) và `AvailabilityChangedHandler` (HIE-4.3). Dispatcher vẫn tắt mặc định (`Outbox__Enabled=true` để bật).
+- Dispatcher vẫn tắt mặc định (`Outbox__Enabled=true` để bật). Mọi loại sự kiện mà module ghi vào Outbox đều phải có handler,
+  nếu không bản ghi sẽ bị park. Danh sách hiện tại:
+
+  | Sự kiện | Handler | Việc làm |
+  |---|---|---|
+  | `sales.batch_confirmed` | `BatchConfirmedHandler` (Fulfillment) | Tạo phiếu chế biến cho từng phần món của đợt đã xác nhận |
+  | `sales.portion.cancelled` | `PortionCancelledHandler` (Fulfillment) | Hủy các phiếu còn mở (Mới / Đang làm / Sẵn sàng) của phần món; từ chối sự cố đang chờ duyệt trên các phiếu đó; phiếu đã giao giữ nguyên |
+  | `sales.portion.edited` | `AcknowledgedEventHandler` (Host) | Không làm gì: chỉ sửa ghi chú phần món khi đợt còn "chờ", lúc đó chưa có phiếu |
+  | `salesday.day.closed` | `AcknowledgedEventHandler` (Host) | Không làm gì: chưa module nào giữ trạng thái phụ thuộc vào việc chốt ngày |
+  | `fulfillment.ticket_changed` | `TicketChangedHandler` (Host, HIE-4.2) | Đẩy realtime `TicketChanged` |
+  | `catalog.availability_changed` | `AvailabilityChangedHandler` (Host, HIE-4.3) | Đẩy realtime `AvailabilityChanged` |
+
+  Khi một module cần phản ứng với `sales.portion.edited` hoặc `salesday.day.closed`, thay `AcknowledgedEventHandler` bằng handler thật
+  (Inbox + giao dịch) thay vì thêm handler thứ hai song song.
+  Test `Every_event_a_module_outbox_publishes_has_a_registered_handler` giữ danh sách này khớp với DI.
   `OutboxDispatcherService` chưa có test riêng (chỉ lõi `OutboxDispatcher` được kiểm thử trên SQL Server).
 - Bằng chứng kiểm thử: `tests/Restaurant.IntegrationTests/OutboxInboxSqlServerTests.cs`, chạy trên SQL Server thật
   (cần `IDENTITY_TEST_SQLSERVER`; không có biến này test bị bỏ qua).
