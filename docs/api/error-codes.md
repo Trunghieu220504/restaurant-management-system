@@ -88,7 +88,7 @@ Nguồn: `Reply` trong [SalesEndpoints.cs](../../src/Modules/Sales/Restaurant.Mo
 
 ### Đơn và đợt món của nhân viên (`/api/sales/orders`)
 
-Quy tắc: `404` cho `sales.order.not_found` và `sales.batch.not_found`; `409` cho bốn mã trạng thái ghi trong bảng; **mọi mã khác,
+Quy tắc: `404` cho `sales.order.not_found` và `sales.batch.not_found`; `409` cho các mã trạng thái ghi trong bảng; **mọi mã khác,
 kể cả mã của Catalog, SalesDay và Seating đi qua, là `400`**.
 
 | `code` | HTTP | Khi nào |
@@ -104,8 +104,7 @@ kể cả mã của Catalog, SalesDay và Seating đi qua, là `400`**.
 | `sales.order.not_found`, `sales.batch.not_found` | 404 | Không có đối tượng. |
 | `sales.order.not_open` | 409 | Đơn đã đóng hoặc hủy. |
 | `sales.order.has_invoice` | 409 | Đơn đã có hóa đơn. Dùng luồng hủy hóa đơn, điều chỉnh hoặc hoàn tiền. |
-| `sales.order.has_active_portions` | 409 | Đơn còn món đã xác nhận. |
-| `sales.batch.guest_needs_session` | 400 | Khách gọi món qua phiên bàn đang mở. |
+| `sales.order.has_active_portions` | 409 | Không thể hủy đơn còn phần món đã xác nhận chưa được hủy. |
 | `sales.order.session_has_open_order` | 409 | Phiên đã có đơn mở. |
 | `sales.order.changed` | 409 | Đơn bị người khác đổi cùng lúc; tải lại rồi thử lại. |
 | `sales.batch.not_pending` | 409 | Xác nhận, từ chối hoặc hủy một đợt không còn chờ xác nhận. |
@@ -123,9 +122,6 @@ Ghi chú và hủy phần món. Quy tắc: `400` cho `sales.input.invalid`, `404
 | `sales.portion.already_cancelled` | 409 | Phần món đã hủy hoặc đã ở trạng thái không thể hủy nữa. |
 | `sales.batch.not_pending` | 409 | Sửa ghi chú cho đợt không còn chờ xác nhận. |
 | `sales.order.not_open` | 409 | Đơn đã đóng hoặc hủy. |
-| `sales.order.has_invoice` | 409 | Đơn đã có hóa đơn. Dùng luồng hủy hóa đơn, điều chỉnh hoặc hoàn tiền. |
-| `sales.order.has_active_portions` | 409 | Đơn còn món đã xác nhận. |
-| `sales.batch.guest_needs_session` | 400 | Khách gọi món qua phiên bàn đang mở. |
 | `salesday.day.not_open` | 409 | Ngày bán của phần món không còn mở. |
 
 ### Đặt món của khách (`/api/public/guest-access/batches`)
@@ -135,6 +131,7 @@ Nguồn: [GuestOrders.cs](../../src/Host/Restaurant.Api/Modules/GuestOrders.cs).
 | Endpoint | `code` | HTTP |
 |---|---|---|
 | Gửi đợt | `sales.order.not_open`, `sales.order.changed`, `sales.order.session_has_open_order` | 409 |
+| Gửi đợt | `sales.batch.guest_needs_session` (đợt của khách chỉ áp dụng cho đơn tại bàn) | 400 |
 | Gửi đợt | mọi mã khác (`sales.batch.line_invalid` kèm `lineErrors[]`, `sales.input.invalid`, ngày bán không mở, phiên đã đóng) | 400 |
 | Theo dõi đợt | `sales.batch.not_found` (đợt của khách khác, kể cả cùng bàn, cũng là 404) | 404 |
 | Hủy đợt | `sales.batch.not_found` | 404 |
