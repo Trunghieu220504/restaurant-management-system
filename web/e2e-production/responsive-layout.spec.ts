@@ -35,8 +35,20 @@ test("dashboard switches navigation when the window resizes", async ({
     }
 
     await page.setViewportSize({ width: 320, height: 640 });
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+        "content",
+        /viewport-fit=cover/,
+    );
+    await page.addStyleTag({
+        content:
+            ":root { --safe-top: 24px; --safe-left: 20px; --safe-right: 15px; --safe-bottom: 20px; }",
+    });
     await expect(mobileTabs).toBeVisible();
     await expect(sidebar).toBeHidden();
+    const tabs = await mobileTabs.boundingBox();
+    expect(tabs!.x).toBe(20);
+    expect(tabs!.x + tabs!.width).toBe(305);
+    expect((await page.locator(".app-header").boundingBox())!.y).toBe(24);
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(320);
@@ -63,6 +75,27 @@ test("QR menu uses multiple columns on laptop and keeps the cart on resize", asy
     const submit = page.getByRole("button", { name: "Gửi đợt gọi món" });
     await expect(submit).toBeInViewport();
     await page.setViewportSize({ width: 320, height: 640 });
+    await page.addStyleTag({
+        content:
+            ":root { --safe-top: 28px; --safe-left: 12px; --safe-right: 10px; --safe-bottom: 20px; }",
+    });
+    const header = page.locator(".guest-header");
+    const categories = page.getByRole("navigation", {
+        name: "Danh mục thực đơn",
+    });
+    const checkout = page.getByRole("region", {
+        name: "Giỏ và trạng thái gọi món",
+    });
+    await expect(categories).toBeVisible();
+    const headerBounds = (await header.boundingBox())!;
+    const categoryBounds = (await categories.boundingBox())!;
+    expect(headerBounds.y).toBe(28);
+    expect(categoryBounds.y).toBeGreaterThanOrEqual(headerBounds.y);
+    expect(categoryBounds.y + categoryBounds.height).toBeCloseTo(
+        headerBounds.y + headerBounds.height,
+    );
+    const checkoutBounds = (await checkout.boundingBox())!;
+    expect(checkoutBounds.y + checkoutBounds.height).toBeLessThanOrEqual(620);
     const mobileFirst = await dishes.first().boundingBox();
     const mobileSecond = await dishes.nth(1).boundingBox();
     expect(mobileSecond!.x).toBeGreaterThan(mobileFirst!.x);
@@ -71,4 +104,7 @@ test("QR menu uses multiple columns on laptop and keeps the cart on resize", asy
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(320);
+    await page.setViewportSize({ width: 740, height: 360 });
+    await expect(header).toHaveCSS("position", "static");
+    await expect(checkout).toHaveCSS("position", "static");
 });
