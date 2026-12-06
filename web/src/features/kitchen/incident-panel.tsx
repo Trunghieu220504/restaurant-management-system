@@ -5,7 +5,7 @@ import {
 } from "@/components/ui/validated-control";
 
 import { useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -27,10 +27,12 @@ const ticketStatuses: Record<string, string> = {
     DA_GIAO: "Đã giao",
 };
 const field = "min-h-11 min-w-0 rounded-md border bg-background px-3 py-2";
+const incidentTicketsKey = ["fulfillment", "incident-tickets"] as const;
 
 export function IncidentPanel({ orderId }: { orderId?: string }) {
     const { can } = usePermissions();
     const { user } = useAuth();
+    const queryClient = useQueryClient();
     const title = useId();
     const approve =
         can("fulfillment.incidents.approve") && user?.roles.includes("Manager");
@@ -38,6 +40,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
     const [incident, selectIncident] = useState<PendingIncident | null>(null);
     const [decision, setDecision] = useState<IncidentDecision | "">("");
     const [reportReason, setReportReason] = useState("");
+    const [reportFormVersion, advanceReportForm] = useState(0);
     const [decisionReason, setDecisionReason] = useState("");
     const [notice, setNotice] = useState("");
     const incidents = useQuery({
@@ -50,7 +53,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
             ),
     });
     const candidates = useQuery({
-        queryKey: ["fulfillment", "incident-tickets", orderId],
+        queryKey: [...incidentTicketsKey, orderId],
         refetchInterval: 3000,
         queryFn: ({ signal }) =>
             readOperation<Ticket[]>(
@@ -67,11 +70,20 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
             selectIncident(null);
             setDecision("");
             setDecisionReason("");
-        } else {
-            selectTicket("");
-            setReportReason("");
+            await refresh();
+            return;
         }
-        await refresh();
+
+        // Discard any candidate read that started before the report was saved.
+        await queryClient.cancelQueries({ queryKey: incidentTicketsKey });
+        queryClient.setQueriesData<Ticket[]>(
+            { queryKey: incidentTicketsKey },
+            (items) => items?.filter((item) => String(item.id) !== ticketId),
+        );
+        selectTicket("");
+        setReportReason("");
+        advanceReportForm((version) => version + 1);
+        void refresh();
     }, refresh);
     const pendingTickets = new Set(
         incidents.data?.map((row) => String(row.ticketId)),
@@ -261,6 +273,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
             ) : (
                 candidates.data && (
                     <form
+                        key={reportFormVersion}
                         className="grid max-w-md gap-2 border-t pt-3"
                         onSubmit={(event) => {
                             event.preventDefault();

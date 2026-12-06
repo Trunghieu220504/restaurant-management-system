@@ -855,6 +855,91 @@ test("manager can report a second ticket after submitting and deciding an incide
     expect(new Set(requests).size).toBe(2);
 });
 
+test("staff submits two incidents for the same order while the lists are refreshing", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Staff"],
+        permissions: ["sales.orders.manage", "fulfillment.incidents.report"],
+    });
+    await readFixtures(page);
+    const reports: {
+        id: number;
+        ticketId: number;
+        reason: string;
+        version: string;
+    }[] = [];
+    const keys: string[] = [];
+    let finishRefresh!: () => void;
+    const refreshPaused = new Promise<void>((resolve) => {
+        finishRefresh = resolve;
+    });
+    await page.route("**/api/fulfillment/incident-tickets**", async (route) => {
+        expect(new URL(route.request().url()).searchParams.get("orderId")).toBe(
+            "1",
+        );
+        if (reports.length === 1) await refreshPaused;
+        return route.fulfill({
+            json: tickets
+                .filter(
+                    ({ id }) =>
+                        !reports.some(({ ticketId }) => ticketId === id),
+                )
+                .map((ticket) => ({ ...ticket, orderCode: "DH-0001" })),
+        });
+    });
+    await page.route(
+        /\/api\/fulfillment\/incidents(?:\?.*)?$/,
+        async (route) => {
+            if (reports.length === 1) await refreshPaused;
+            return route.fulfill({ json: reports });
+        },
+    );
+    await page.route("**/api/fulfillment/tickets/*/incidents", (route) => {
+        const ticketId = Number(
+            new URL(route.request().url()).pathname.split("/").at(-2),
+        );
+        const { requestKey, reason, version } = route.request().postDataJSON();
+        expect(reports.some((report) => report.ticketId === ticketId)).toBe(
+            false,
+        );
+        const report = { id: ticketId + 100, ticketId, reason, version };
+        reports.push(report);
+        keys.push(requestKey);
+        if (reports.length === 2) finishRefresh();
+        return route.fulfill({ json: report });
+    });
+
+    try {
+        await page.goto("/orders?orderId=1&view=incidents");
+        const ticket = page.getByRole("combobox", { name: "Phiếu chế biến" });
+        const reason = page.getByLabel("Lý do báo sự cố");
+        const submit = page.getByRole("button", { name: "Gửi báo cáo" });
+        await ticket.selectOption("1");
+        await reason.fill("Món bị nguội");
+        await submit.click();
+        await expect(page.getByText("Đã gửi báo cáo sự cố.")).toBeVisible();
+
+        await expect(ticket).toBeEnabled();
+        await expect(ticket).toHaveValue("");
+        await expect(ticket.locator('option[value="1"]')).toHaveCount(0);
+        await ticket.press("ArrowDown");
+        await expect(ticket).toHaveValue("2");
+        await expect(reason).toBeEnabled();
+        await expect(reason).toHaveValue("");
+        await reason.fill("Món thiếu phần");
+        await submit.click();
+
+        await expect(page.getByText("Món bị nguội")).toBeVisible();
+        await expect(page.getByText("Món thiếu phần")).toBeVisible();
+        await expect(page).toHaveURL(/orderId=1&view=incidents$/);
+        expect(reports.map(({ ticketId }) => ticketId)).toEqual([1, 2]);
+        expect(new Set(keys).size).toBe(2);
+    } finally {
+        finishRefresh();
+    }
+});
+
 test("kitchen board shows all desktop stages, stacks tickets, and never offers delivery", async ({
     page,
 }) => {
