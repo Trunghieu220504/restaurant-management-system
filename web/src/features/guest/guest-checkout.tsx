@@ -274,7 +274,7 @@ export function GuestCheckout({
     return (
         <section
             aria-label="Giỏ và trạng thái gọi món"
-            className="guest-checkout sticky bottom-0 z-30 mx-auto max-w-xl space-y-1 rounded-xl bg-white px-4 py-2 shadow-sm"
+            className="guest-checkout sticky z-20 mx-auto max-w-xl space-y-1 rounded-xl bg-white px-4 py-2 shadow-sm"
         >
             {count > 0 && (
                 <>
