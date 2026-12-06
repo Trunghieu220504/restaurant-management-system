@@ -137,8 +137,8 @@ internal static class GuestOrders
             {
                 "qr.token.invalid" or "qr.token.expired" or "qr.token.revoked" => 401,
                 SalesErrors.BatchNotFound => 404,
-                SalesErrors.BatchNotPending or SalesErrors.OrderNotOpen or SalesErrors.OrderChanged or
-                    SalesDayErrorCodes.DayNotOpen => 409,
+                SalesErrors.BatchGuestReadOnly or SalesErrors.BatchNotPending or SalesErrors.OrderNotOpen or
+                    SalesErrors.OrderChanged or SalesDayErrorCodes.DayNotOpen => 409,
                 _ => 400
             };
             return Problem(result.Error!, status);
