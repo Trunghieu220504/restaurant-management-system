@@ -190,9 +190,14 @@ function DayWork({ day }: { day: BusinessDay }) {
         ["salesday.pending_fulfillment", "Phần chưa phục vụ"],
     ];
     return (
-        <section className="space-y-5" aria-label="Công việc ngày bán">
+        <section
+            className="workspace-panel space-y-5"
+            aria-labelledby="day-work-title"
+        >
             <header className="flex items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold">Việc cần xử lý</h2>
+                <h2 id="day-work-title" className="text-lg font-semibold">
+                    Việc cần xử lý
+                </h2>
                 <Button
                     variant="outline"
                     size="icon"
