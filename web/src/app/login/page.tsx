@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ConciergeBell, Eye, EyeOff, QrCode } from "lucide-react";
+import { Eye, EyeOff, QrCode } from "lucide-react";
+import { RestaurantLogo } from "@/components/restaurant-logo";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,18 +51,14 @@ export default function LoginPage() {
     return (
         <main className="login-page">
             <section className="login-brand" aria-label="Restaurant OS">
-                <ConciergeBell aria-hidden="true" size={42} strokeWidth={1.6} />
+                <RestaurantLogo large />
                 <h2>Restaurant OS</h2>
                 <p>Quản lý vận hành nhà hàng</p>
             </section>
             <div className="login-form w-full space-y-7">
                 <header className="space-y-3 text-center">
                     <p className="login-form-brand flex items-center justify-center gap-2 font-semibold">
-                        <ConciergeBell
-                            aria-hidden="true"
-                            strokeWidth={1.6}
-                            className="size-8 rounded-full border border-current p-1.5 text-primary"
-                        />
+                        <RestaurantLogo />
                         Restaurant OS
                     </p>
                     <h1 className="text-2xl font-semibold">Đăng nhập</h1>

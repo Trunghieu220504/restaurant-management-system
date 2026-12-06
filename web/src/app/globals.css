@@ -22,6 +22,7 @@
 }
 
 :root {
+    --restaurant-gold: #e5b370;
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -35,6 +36,14 @@
     --border: #d9e3de;
     --card: #ffffff;
     --card-foreground: #171717;
+}
+
+.restaurant-logo {
+    flex-shrink: 0;
+    color: var(--restaurant-gold);
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    padding: 6px;
 }
 
 * {
@@ -467,7 +476,7 @@ button:disabled {
     border-radius: 12px;
 }
 .login-page {
-    --login-gold: #e5b370;
+    --login-gold: var(--restaurant-gold);
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     min-height: 100dvh;
