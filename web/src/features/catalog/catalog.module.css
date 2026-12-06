@@ -91,9 +91,6 @@
 .detail {
     margin-top: 24px;
 }
-.dishDetail {
-    scroll-margin-top: 6rem;
-}
 .detailPhoto,
 .detailPhotoEmpty {
     display: block;
