@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { usePermissions } from "@/components/permission-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +11,7 @@ import {
     type CatalogChange,
 } from "./api";
 import { CatalogEditor, type Editor } from "./catalog-editor";
+import { useAvailabilityEditor } from "./availability-editor";
 import { DishBrowser } from "./dish-browser";
 import { MenuPhoto, menuPhotoSource } from "./menu-photo";
 
@@ -18,6 +20,9 @@ import styles from "./catalog.module.css";
 export function CatalogScreen() {
     const { can } = usePermissions();
     const manage = can("catalog.menu.manage");
+    const availability = useAvailabilityEditor();
+    const [reloading, setReloading] = useState(false);
+    const detail = useRef<HTMLElement>(null);
     const [menu, setMenu] = useState<CatalogMenu | null>(null),
         [error, setError] = useState(""),
         [tab, setTab] = useState("Món ăn"),
@@ -29,8 +34,26 @@ export function CatalogScreen() {
         setError("");
         try {
             setMenu(await catalogApi.load(signal));
+            return true;
         } catch (e) {
             if (!signal?.aborted) setError(describeCatalogError(e));
+            return false;
+        }
+    }
+    async function reload() {
+        setReloading(true);
+        setNotice("");
+        try {
+            const [menuLoaded, stock] = await Promise.all([
+                load(),
+                availability.stock.refetch(),
+            ]);
+            if (menuLoaded && stock.isSuccess)
+                setNotice("Đã cập nhật thực đơn và trạng thái bán.");
+            if (stock.isError && tab !== "Món ăn" && menuLoaded)
+                setError("Không thể đọc tình trạng bán.");
+        } finally {
+            setReloading(false);
         }
     }
     useEffect(() => {
@@ -85,6 +108,15 @@ export function CatalogScreen() {
     }
     const item = menu?.items.find((x) => x.id === selected),
         og = menu?.optionGroups.find((x) => x.id === optionSelected);
+    const itemId = item?.id;
+    useEffect(() => {
+        if (tab === "Món ăn" && itemId) revealDishDetail(detail.current);
+    }, [tab, itemId]);
+
+    function selectDish(id: string) {
+        if (id && id === selected) revealDishDetail(detail.current);
+        setSelected(id);
+    }
     const edit = (value: Editor, label: string) =>
         manage ? (
             <button
@@ -101,10 +133,14 @@ export function CatalogScreen() {
                     <h1>{manage ? "Thực đơn" : "Trạng thái món"}</h1>
                 </div>
                 <button
-                    className={styles.secondary}
-                    onClick={() => void load()}
+                    type="button"
+                    className={`${styles.secondary} inline-flex min-w-32 items-center justify-center gap-2`}
+                    disabled={reloading || (!menu && !error)}
+                    aria-busy={reloading}
+                    onClick={() => void reload()}
                 >
-                    Tải lại
+                    <RefreshCw aria-hidden="true" size={16} />
+                    {reloading ? "Đang tải…" : "Tải lại"}
                 </button>
             </header>
             <nav className={styles.tabs} aria-label="Danh mục thực đơn">
@@ -128,7 +164,10 @@ export function CatalogScreen() {
             )}
             {error && (
                 <div role="alert" className={styles.error}>
-                    {error} <button onClick={() => void load()}>Thử lại</button>
+                    {error}{" "}
+                    <button disabled={reloading} onClick={() => void reload()}>
+                        Thử lại
+                    </button>
                 </div>
             )}
             {!menu && !error && <p role="status">Đang tải thực đơn…</p>}
@@ -177,18 +216,30 @@ export function CatalogScreen() {
                         <>
                             <DishBrowser
                                 menu={menu}
+                                availability={availability}
                                 manage={manage}
                                 canChangeStock={can(
                                     "catalog.availability.manage",
                                 )}
-                                refresh={load}
-                                onAdd={() => setEditor({ kind: "item" })}
-                                onSelect={setSelected}
+                                refresh={async () => {
+                                    await load();
+                                }}
+                                onAdd={(groupId) =>
+                                    setEditor({ kind: "item", groupId })
+                                }
+                                onSelect={selectDish}
                             />
                             {item && (
-                                <article className={styles.detail}>
+                                <article
+                                    ref={detail}
+                                    tabIndex={-1}
+                                    aria-labelledby="dish-detail-title"
+                                    className={`${styles.detail} ${styles.dishDetail}`}
+                                >
                                     <div className={styles.toolbar}>
-                                        <h2>{item.name}</h2>
+                                        <h2 id="dish-detail-title">
+                                            {item.name}
+                                        </h2>
                                         <div className="flex flex-wrap gap-2">
                                             {edit(
                                                 {
@@ -432,4 +483,9 @@ export function CatalogScreen() {
             )}
         </section>
     );
+}
+
+function revealDishDetail(detail: HTMLElement | null) {
+    detail?.focus({ preventScroll: true });
+    detail?.scrollIntoView({ block: "start" });
 }

@@ -344,9 +344,13 @@ test("dish details use the matching demo photo until a replacement is uploaded",
         route.fulfill({
             json: {
                 ...menu,
+                groups: [
+                    ...menu.groups,
+                    { ...menu.groups[0], id: "drinks", name: "Đồ uống" },
+                ],
                 items: [
                     { ...menu.items[0], id, imageObjectKey },
-                    { ...menu.items[1], active: true },
+                    { ...menu.items[1], groupId: "drinks", active: true },
                 ],
             },
         }),
@@ -362,7 +366,23 @@ test("dish details use the matching demo photo until a replacement is uploaded",
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/menu");
     const bun = page.getByRole("button", { name: "Chi tiết món Bún bò" });
+    const categories = page.getByRole("navigation", {
+        name: "Lọc theo nhóm món",
+    });
+    await categories.getByRole("button", { name: "Món chính" }).click();
+    await expect(
+        page.getByRole("button", { name: "Đang dùng 1", exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("button", { name: "Chi tiết món Món đã ngừng" }),
+    ).toHaveCount(0);
+    await categories.getByRole("button", { name: "Tất cả món" }).click();
     await bun.click();
+    const detail = page.getByRole("article", { name: "Bún bò", exact: true });
+    await expect(detail).toBeFocused();
+    await expect(
+        detail.getByRole("heading", { name: "Bún bò", exact: true }),
+    ).toBeInViewport();
     const image = page.getByRole("img", { name: "Bún bò" });
     await expect(image).toHaveAttribute(
         "src",
@@ -395,6 +415,55 @@ test("dish details use the matching demo photo until a replacement is uploaded",
             image.evaluate((element: HTMLImageElement) => element.naturalWidth),
         )
         .toBeGreaterThan(0);
+});
+
+test("catalog reload refreshes both menu data and selling status", async ({
+    page,
+}) => {
+    await mockIdentity(page, { permissions: ["catalog.availability.manage"] });
+    await readFixtures(page);
+    let changed = false;
+    let failed = false;
+    await page.route("**/api/catalog/menu", (route) =>
+        route.fulfill({
+            json: {
+                ...menu,
+                items: menu.items.map((item) =>
+                    changed && item.id === "i"
+                        ? { ...item, name: "Bún bò Huế" }
+                        : item,
+                ),
+            },
+        }),
+    );
+    await page.route("**/api/catalog/availability", (route) =>
+        failed
+            ? route.fulfill({ status: 500 })
+            : route.fulfill({
+                  json: {
+                      businessDayId: "day",
+                      soldOut: changed ? [{ kind: "ITEM", targetId: "i" }] : [],
+                  },
+              }),
+    );
+    await page.goto("/menu");
+    await expect(
+        page.getByRole("switch", { name: "Bán Bún bò", exact: true }),
+    ).toBeChecked();
+    changed = true;
+    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    await expect(
+        page.getByText("Đã cập nhật thực đơn và trạng thái bán."),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("switch", { name: "Bán Bún bò Huế", exact: true }),
+    ).not.toBeChecked();
+    failed = true;
+    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    await expect(page.getByText("Không thể đọc tình trạng bán.")).toBeVisible();
+    await expect(
+        page.getByText("Đã cập nhật thực đơn và trạng thái bán."),
+    ).toHaveCount(0);
 });
 
 test("catalog temporary sold-out stays active and archived history remains available", async ({
@@ -873,7 +942,7 @@ test("manager overview handles checklist errors without inventing zeros", async 
     await expect(page.locator("dd").first()).toHaveText("5");
     await expect(
         page
-            .getByRole("region", { name: "Công việc ngày bán" })
+            .getByRole("region", { name: "Việc cần xử lý" })
             .getByRole("link", { name: "Xem đơn", exact: true }),
     ).toHaveAttribute("href", "/orders/view");
 });
