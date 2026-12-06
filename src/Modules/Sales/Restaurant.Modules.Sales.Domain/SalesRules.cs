@@ -71,6 +71,7 @@ public static class SalesErrors
     public const string BatchNotPending = "sales.batch.not_pending";
     public const string BatchEmpty = "sales.batch.empty";
     public const string BatchGuestNeedsSession = "sales.batch.guest_needs_session";
+    public const string BatchGuestReadOnly = "sales.batch.guest_read_only";
     public const string BatchLineInvalid = "sales.batch.line_invalid";
     public const string GuestBatchLimit = "sales.batch.guest_batch_limit";
     public const string GuestItemLimit = "sales.batch.guest_item_limit";

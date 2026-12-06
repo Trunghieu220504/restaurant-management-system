@@ -137,7 +137,7 @@ Nguồn: [GuestOrders.cs](../../src/Host/Restaurant.Api/Modules/GuestOrders.cs).
 | Gửi đợt | `sales.batch.guest_item_limit` | 400 khi một món vượt 10 phần, tính gộp các biến thể. |
 | Theo dõi đợt | `sales.batch.not_found` (đợt của khách khác, kể cả cùng bàn, cũng là 404) | 404 |
 | Hủy đợt | `sales.batch.not_found` | 404 |
-| Hủy đợt | `sales.batch.not_pending`, `sales.order.not_open`, `sales.order.changed`, `salesday.day.not_open` | 409 |
+| Hủy đợt | `sales.batch.guest_read_only` (khách không được thay đổi đợt đã gửi, kể cả khi chờ xác nhận), `salesday.day.not_open` | 409 |
 | Hủy đợt | mọi mã khác | 400 |
 
 Gửi đợt thiếu hoặc sai `Idempotency-Key` bị coi là dữ liệu sai (`400`).
