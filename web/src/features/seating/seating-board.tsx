@@ -387,8 +387,11 @@ function BoardContent({
                             <dd>{occupiedCount}</dd>
                         </div>
                     </dl>
-                    <div className="flex flex-wrap items-center gap-3 border-b pb-3 text-sm">
-                        <label className="flex items-center gap-2">
+                    <section
+                        className="workspace-panel flex flex-wrap items-end gap-3 text-sm"
+                        aria-label="Bộ lọc sơ đồ bàn"
+                    >
+                        <label className="grid min-w-0 gap-2">
                             Khu vực
                             <select
                                 value={selectedArea}
@@ -406,7 +409,7 @@ function BoardContent({
                             </select>
                         </label>
                         {canManageSessions && (
-                            <label className="flex items-center gap-2">
+                            <label className="grid min-w-0 gap-2">
                                 Trạng thái
                                 <select
                                     value={statusFilter}
@@ -429,7 +432,7 @@ function BoardContent({
                                 </select>
                             </label>
                         )}
-                    </div>
+                    </section>
                     {visibleAreas.length === 0 && (
                         <p className="text-sm text-muted-foreground">
                             Chưa có khu vực đang hoạt động.
@@ -447,7 +450,7 @@ function BoardContent({
                             <section
                                 key={area.id}
                                 aria-label={area.name}
-                                className="space-y-3"
+                                className="workspace-panel space-y-3"
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="min-w-0">

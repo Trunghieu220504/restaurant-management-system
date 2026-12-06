@@ -10,6 +10,9 @@ import {
     Users,
     Package,
     ReceiptText,
+    Armchair,
+    ChefHat,
+    UserRound,
 } from "lucide-react";
 import { usePermissions } from "@/components/permission-provider";
 import { Button } from "@/components/ui/button";
@@ -28,48 +31,72 @@ import type { LiveOrder } from "@/features/orders/live-api";
 
 export function OperationsOverview() {
     const { can } = usePermissions();
-    return can("salesday.manage") ? (
-        <ManagerOverview />
-    ) : (
-        <div className="space-y-5">
-            <p className="workspace-kicker">VẬN HÀNH HÔM NAY</p>
-            <h1 className="text-2xl font-semibold">Không gian làm việc</h1>
+    return can("salesday.manage") ? <ManagerOverview /> : <StaffOverview />;
+}
+
+function StaffOverview() {
+    const { can } = usePermissions();
+    const destinations = [
+        { href: "/tables", label: "Bàn", icon: Armchair },
+        { href: "/orders", label: "Đơn hàng", icon: ReceiptText },
+        { href: "/kitchen", label: "Bếp và Bar", icon: ChefHat },
+        { href: "/menu", label: "Thực đơn", icon: UtensilsCrossed },
+        { href: "/inventory", label: "Kho", icon: Package },
+        { href: "/staff", label: "Tài khoản", icon: Users },
+        { href: "/profile", label: "Hồ sơ", icon: UserRound },
+    ].filter(({ href }) => canAccess(href, can));
+    const home = homeForPermissions(
+        (permission) => permission !== "reporting.read" && can(permission),
+    );
+    const primary = destinations.find(({ href }) => href === home);
+
+    return (
+        <div className="redesign-page">
+            <header>
+                <h1 className="text-2xl font-semibold">Không gian làm việc</h1>
+            </header>
             <CurrentDayKpis />
-            <Link
-                className="inline-flex min-h-11 items-center gap-2 text-primary underline"
-                href={homeForPermissions(can)}
-            >
-                Mở công việc của tôi <ArrowRight aria-hidden="true" size={18} />
-            </Link>
-            <div className="flex flex-wrap gap-4">
-                {[
-                    "/tables",
-                    "/orders",
-                    "/kitchen",
-                    "/menu",
-                    "/inventory",
-                    "/profile",
-                ]
-                    .filter((href) => canAccess(href, can))
-                    .map((href) => (
+            {primary && (
+                <section
+                    className="workspace-panel"
+                    aria-labelledby="staff-work-title"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <h2 id="staff-work-title" className="font-semibold">
+                                Công việc của tôi
+                            </h2>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                {primary.label}
+                            </p>
+                        </div>
                         <Link
-                            className="text-sm underline"
-                            href={href}
-                            key={href}
+                            href={primary.href}
+                            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground"
                         >
-                            {
-                                {
-                                    "/tables": "Bàn",
-                                    "/orders": "Đơn hàng",
-                                    "/kitchen": "Bếp và Bar",
-                                    "/menu": "Thực đơn",
-                                    "/inventory": "Kho",
-                                    "/profile": "Hồ sơ",
-                                }[href]
-                            }
+                            Mở công việc của tôi{" "}
+                            <ArrowRight aria-hidden="true" size={18} />
+                        </Link>
+                    </div>
+                </section>
+            )}
+            <nav
+                className="workspace-panel"
+                aria-labelledby="staff-shortcuts-title"
+            >
+                <h2 id="staff-shortcuts-title" className="font-semibold">
+                    Truy cập nhanh
+                </h2>
+                <div className="quick-action-grid">
+                    {destinations.map(({ href, label, icon: Icon }) => (
+                        <Link className="quick-action" href={href} key={href}>
+                            <Icon aria-hidden="true" size={23} />
+                            {label}
+                            <ArrowRight aria-hidden="true" size={14} />
                         </Link>
                     ))}
-            </div>
+                </div>
+            </nav>
         </div>
     );
 }

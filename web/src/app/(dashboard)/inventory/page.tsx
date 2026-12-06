@@ -118,10 +118,14 @@ function InventoryWorkspace() {
                     <RefreshCw size={16} />
                 </Button>
             </header>
-            <div className="flex flex-wrap gap-2 border-b">
+            <nav
+                aria-label="Nghiệp vụ kho"
+                className="workspace-panel flex flex-wrap gap-2"
+            >
                 {canCatalog && (
                     <Button
                         variant={tab === "catalog" ? "default" : "ghost"}
+                        aria-pressed={tab === "catalog"}
                         onClick={() => setTab("catalog")}
                     >
                         Danh mục kho
@@ -130,6 +134,7 @@ function InventoryWorkspace() {
                 {canPurchase && (
                     <Button
                         variant={tab === "purchases" ? "default" : "ghost"}
+                        aria-pressed={tab === "purchases"}
                         onClick={() => setTab("purchases")}
                     >
                         Phiếu nhập
@@ -138,6 +143,7 @@ function InventoryWorkspace() {
                 {canCount && (
                     <Button
                         variant={tab === "counts" ? "default" : "ghost"}
+                        aria-pressed={tab === "counts"}
                         onClick={() => setTab("counts")}
                     >
                         Số đếm cuối ngày
@@ -146,12 +152,13 @@ function InventoryWorkspace() {
                 {canAdjust && (
                     <Button
                         variant={tab === "adjust" ? "default" : "ghost"}
+                        aria-pressed={tab === "adjust"}
                         onClick={() => setTab("adjust")}
                     >
                         Điều chỉnh tồn
                     </Button>
                 )}
-            </div>
+            </nav>
             {tab === "purchases" && canPurchase && (
                 <InventoryPurchases
                     key={day}
@@ -193,7 +200,16 @@ function InventoryWorkspace() {
                     </>
                 )}
             {tab === "counts" && (
-                <div className="space-y-3">
+                <section
+                    className="workspace-panel space-y-3"
+                    aria-labelledby="stock-count-heading"
+                >
+                    <h2
+                        id="stock-count-heading"
+                        className="text-lg font-semibold"
+                    >
+                        Kiểm kê cuối ngày
+                    </h2>
                     {currentDay.isError && (
                         <p role="alert">{currentDay.error.message}</p>
                     )}
@@ -223,7 +239,7 @@ function InventoryWorkspace() {
                             }
                         />
                     ))}
-                </div>
+                </section>
             )}
         </section>
     );

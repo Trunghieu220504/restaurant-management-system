@@ -129,9 +129,14 @@ export function InvoiceContent({
                     ))}
             </dl>
             {lines && (
-                <div className="overflow-x-auto">
+                <div
+                    className="overflow-x-auto rounded-md border print:border-0"
+                    role="region"
+                    aria-label="Các món trong hóa đơn"
+                    tabIndex={0}
+                >
                     <table className="w-full text-left text-sm">
-                        <thead>
+                        <thead className="bg-muted print:bg-transparent">
                             <tr className="border-b text-muted-foreground">
                                 <th scope="col" className="p-2">
                                     Món
@@ -174,7 +179,10 @@ export function InvoiceContent({
                     </table>
                 </div>
             )}
-            <dl className="ml-auto grid max-w-sm gap-2 border-t pt-3">
+            <dl
+                aria-label="Tổng tiền hóa đơn"
+                className="ml-auto grid max-w-sm gap-2 rounded-md bg-muted p-3 print:bg-transparent print:p-0"
+            >
                 {invoiceTotals(invoice).map(([label, amount]) => (
                     <div key={label} className="flex justify-between gap-3">
                         <dt>{label}</dt>
