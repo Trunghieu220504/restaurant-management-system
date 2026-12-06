@@ -57,6 +57,7 @@ public static class ModuleRegistration
         services.AddScoped<Restaurant.Modules.Fulfillment.Application.IOperationsSnapshot, OperationsSnapshotReader>();
         services.AddScoped<Restaurant.Modules.Fulfillment.Application.IIncidentTickets, IncidentTicketReader>();
         services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, TicketChangedHandler>();
+        services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, IncidentDecidedHandler>();
         services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, AvailabilityChangedHandler>();
         // Published for future consumers; no module keeps state that depends on them today (see docs/outbox-inbox.md).
         // sales.portion.edited only changes the note of a Pending portion, which has no ticket yet.

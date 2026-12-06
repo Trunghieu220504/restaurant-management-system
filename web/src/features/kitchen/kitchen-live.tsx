@@ -4,16 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Check, RefreshCw, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WaitingTimer } from "@/components/ops/controls";
-import {
-    authFetch,
-    refreshAccessTokenSingleFlight,
-} from "@/lib/auth/auth-client";
-import { getAccessToken } from "@/lib/auth/token-store";
+import { authFetch } from "@/lib/auth/auth-client";
 import {
     OperationsFeed,
     type ConnectionState,
 } from "@/lib/realtime/operations";
-import { createSignalRTransport } from "@/lib/realtime/signalr";
+import {
+    createSignalRTransport,
+    operationsAccessToken,
+} from "@/lib/realtime/signalr";
 import {
     createBrowserAudio,
     NotificationSound,
@@ -109,24 +108,7 @@ export function KitchenLive({
         const transport = createSignalRTransport<FulfillmentTicket>(
             "/hubs/operations",
             "TicketChanged",
-            async () => {
-                const token = getAccessToken();
-                try {
-                    const payload = JSON.parse(
-                        atob(
-                            token!
-                                .split(".")[1]
-                                .replace(/-/g, "+")
-                                .replace(/_/g, "/"),
-                        ),
-                    );
-                    if (Number(payload.exp) * 1000 > Date.now() + 30000)
-                        return token!;
-                } catch {
-                    /* A missing/expired token must be refreshed before reconnect. */
-                }
-                return (await refreshAccessTokenSingleFlight()) ?? "";
-            },
+            operationsAccessToken,
             canServe
                 ? [{ method: "JoinServing" }]
                 : selected.map((value) => ({
