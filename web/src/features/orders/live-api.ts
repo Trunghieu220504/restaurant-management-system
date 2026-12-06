@@ -24,6 +24,16 @@ export type LiveOrder = {
     customerName: string | null;
     batches: LiveBatch[];
 };
+export class SalesRequestError extends Error {
+    constructor(
+        readonly status: number,
+        readonly code: string | undefined,
+        message: string,
+    ) {
+        super(message);
+    }
+}
+
 export async function salesRequest<T>(
     path: string,
     body?: unknown,
@@ -48,6 +58,11 @@ export async function salesRequest<T>(
         const messages: Record<string, string> = {
             "sales.order.session_has_open_order":
                 "Bàn này đã có đơn mở. Tải lại danh sách và chọn đơn đó.",
+            "sales.input.invalid":
+                "Thông tin đơn hàng chưa hợp lệ. Vui lòng kiểm tra lại.",
+            "sales.batch.empty": "Chọn ít nhất một món trước khi tạo đơn.",
+            "sales.batch.line_invalid":
+                "Có món hoặc tùy chọn hiện không thể bán. Hãy kiểm tra lại giỏ món.",
             "sales.batch.not_pending":
                 "Đợt này đã được xử lý. Danh sách sẽ được tải lại.",
             "salesday.day.not_open": "Ngày bán chưa mở hoặc đang chốt.",
@@ -61,6 +76,10 @@ export async function salesRequest<T>(
                 "Đơn còn món chưa giao hoặc sự cố chưa xử lý. Hãy kiểm tra mục Giao món và Sự cố món.",
             "sales.order.changed":
                 "Đơn vừa thay đổi. Hãy thử lại sau khi dữ liệu được cập nhật.",
+            "sales.order.has_invoice":
+                "Đơn đã có hóa đơn. Hãy xử lý ở màn hóa đơn hoặc hoàn tiền.",
+            "sales.order.has_active_portions":
+                "Đơn còn món đã xác nhận. Hãy xử lý món trước.",
             "sales.order.not_open":
                 "Đơn đã hoàn tất hoặc đã hủy. Hãy mở trang xem đơn để kiểm tra.",
             "billing.invoice.unsettled":
@@ -72,7 +91,9 @@ export async function salesRequest<T>(
             "billing.refund.pending":
                 "Hóa đơn còn yêu cầu hoàn tiền đang xử lý.",
         };
-        throw new Error(
+        throw new SalesRequestError(
+            response.status,
+            problem.code,
             messages[problem.code] ??
                 (response.status === 403
                     ? "Bạn không có quyền thực hiện thao tác này."

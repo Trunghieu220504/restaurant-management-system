@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
-import { OrderDetails, OrderList } from "@/features/orders/order-review";
+import { OrderDetails } from "@/features/orders/order-review";
+import { OrderDirectory } from "@/features/orders/order-directory";
 import { LiveQueryScope } from "@/lib/realtime/live-query";
 
 function OrderViewRoute() {
@@ -24,7 +25,7 @@ function OrderViewRoute() {
 
     return (
         <LiveQueryScope key={user.id}>
-            {orderId ? <OrderDetails orderId={orderId} /> : <OrderList />}
+            {orderId ? <OrderDetails orderId={orderId} /> : <OrderDirectory />}
         </LiveQueryScope>
     );
 }

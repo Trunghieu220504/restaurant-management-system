@@ -46,7 +46,7 @@ public sealed class SalesSqlServerTests : IAsyncLifetime
             .UseSqlServer(ApiFactory.ConnectionString).Options);
         Assert.Equal(5, db.Model.GetEntityTypes().Count()); // four business tables plus the technical Outbox (HIE-3.0)
         Assert.Equal(
-            ["20261118103333_InitialSales", "20261119025424_AddSalesOutbox", "20261119035517_SalesCatalogGuidIds"],
+            ["20261118103333_InitialSales", "20261119025424_AddSalesOutbox", "20261119035517_SalesCatalogGuidIds", "20261206120741_AddOrderWorkspaceDetails"],
             db.Database.GetMigrations());
         Assert.All(db.Model.GetEntityTypes().SelectMany(entity => entity.GetForeignKeys()), fk =>
         {

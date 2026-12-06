@@ -3,6 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/components/auth/auth-provider";
+import { CancelPendingOrder } from "./cancel-pending-order";
 import { money } from "@/components/ops/controls";
 import { usePermissions } from "@/components/permission-provider";
 import { Button } from "@/components/ui/button";
@@ -13,13 +15,23 @@ import {
 import type { components } from "@/lib/api/generated";
 
 type Order = components["schemas"]["OrderDetailView"];
-type Orders = components["schemas"]["OpenOrdersPage"];
 type Invoice = components["schemas"]["InvoiceView"];
-const pageSize = 20;
+const createdAt = new Intl.DateTimeFormat("vi-VN", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "Asia/Ho_Chi_Minh",
+});
 const orderStatus: Record<string, string> = {
     MO: "Đang mở",
     DONG: "Đã hoàn thành",
     HUY: "Đã hủy",
+};
+const kitchenStatus: Record<string, string> = {
+    MOI: "Đã vào hàng đợi",
+    DANG_LAM: "Đang chế biến",
+    SAN_SANG: "Chờ giao món",
+    DA_GIAO: "Đã giao",
+    DA_HUY: "Đã hủy phiếu",
 };
 const batchStatus: Record<string, string> = {
     CHO_XAC_NHAN: "Chờ xác nhận",
@@ -27,79 +39,6 @@ const batchStatus: Record<string, string> = {
     DA_TU_CHOI: "Đã từ chối",
     DA_HUY: "Đã hủy",
 };
-
-export function OrderList() {
-    const [page, setPage] = useState(0);
-    const orders = useQuery({
-        queryKey: ["order-review", "list", page],
-        queryFn: ({ signal }) =>
-            readOperation<Orders>(
-                `/api/sales/orders/?page=${page}&pageSize=${pageSize}`,
-                signal,
-            ),
-    });
-    const result = orders.data;
-    const more =
-        result !== undefined && (page + 1) * pageSize < Number(result.total);
-
-    return (
-        <div className="space-y-5">
-            <h1 className="text-2xl font-semibold">Đơn hàng đang mở</h1>
-            {orders.isPending && <p role="status">Đang tải danh sách đơn…</p>}
-            {orders.isError && (
-                <p role="alert">
-                    Không tải được danh sách đơn.{" "}
-                    <Button
-                        variant="outline"
-                        onClick={() => void orders.refetch()}
-                    >
-                        Thử lại
-                    </Button>
-                </p>
-            )}
-            {result?.items.length === 0 && <p>Chưa có đơn đang mở.</p>}
-            {result && (
-                <ul className="divide-y rounded-lg border bg-card">
-                    {result.items.map((order) => (
-                        <li key={order.id}>
-                            <Link
-                                href={`/orders/view?orderId=${order.id}`}
-                                className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-muted"
-                            >
-                                <span className="font-semibold">
-                                    {order.code}
-                                </span>
-                                <span>
-                                    {order.tableLabel ??
-                                        order.customerName ??
-                                        "Mang về"}
-                                </span>
-                            </Link>
-                        </li>
-                    ))}
-                </ul>
-            )}
-            {(page > 0 || more) && (
-                <nav aria-label="Trang danh sách đơn" className="flex gap-2">
-                    <Button
-                        variant="outline"
-                        disabled={page === 0}
-                        onClick={() => setPage(page - 1)}
-                    >
-                        Trang trước
-                    </Button>
-                    <Button
-                        variant="outline"
-                        disabled={!more}
-                        onClick={() => setPage(page + 1)}
-                    >
-                        Trang sau
-                    </Button>
-                </nav>
-            )}
-        </div>
-    );
-}
 
 export function OrderDetails({ orderId }: { orderId: string }) {
     const detail = useQuery({
@@ -109,13 +48,19 @@ export function OrderDetails({ orderId }: { orderId: string }) {
         refetchInterval: 5000,
     });
     const result = detail.data;
+    const { can } = usePermissions();
+    const { user } = useAuth();
+    const manager = user?.roles.includes("Manager");
+    const kitchen = new Map(
+        result?.context?.portions.map((portion) => [
+            String(portion.portionId),
+            portion.status,
+        ]),
+    );
 
     return (
         <div className="max-w-4xl space-y-5">
-            <Link
-                href="/orders/view"
-                className="inline-block text-sm underline"
-            >
+            <Link href="/orders" className="inline-block text-sm underline">
                 Về danh sách đơn
             </Link>
             {detail.isPending && (
@@ -142,12 +87,95 @@ export function OrderDetails({ orderId }: { orderId: string }) {
                             Đơn hàng {result.order.code}
                         </h1>
                         <p className="text-muted-foreground">
-                            {result.order.tableLabel ??
+                            {result.context?.currentTable ??
+                                result.order.tableLabel ??
                                 result.order.customerName ??
                                 "Mang về"}
                         </p>
                     </header>
-                    <dl className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2">
+                    {result.order.status === "MO" && (
+                        <div className="flex flex-wrap gap-2">
+                            <Button asChild variant="outline">
+                                <Link href={`/orders?orderId=${orderId}`}>
+                                    Gọi thêm món
+                                </Link>
+                            </Button>
+                            {can("billing.payments.collect") && (
+                                <Button asChild>
+                                    <Link
+                                        href={`/orders/invoice?orderId=${orderId}`}
+                                    >
+                                        Hóa đơn / Thu tiền
+                                    </Link>
+                                </Button>
+                            )}
+                            {manager &&
+                                result.batches.every(
+                                    (batch) => batch.status !== "DA_XAC_NHAN",
+                                ) && (
+                                    <CancelPendingOrder
+                                        orderId={orderId}
+                                        code={result.order.code}
+                                        onCancelled={() =>
+                                            void detail.refetch()
+                                        }
+                                    />
+                                )}
+                        </div>
+                    )}
+                    <dl className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-3">
+                        {result.order.createdAt && (
+                            <div>
+                                <dt className="text-sm text-muted-foreground">
+                                    Thời gian tạo
+                                </dt>
+                                <dd className="mt-1">
+                                    {createdAt.format(
+                                        new Date(result.order.createdAt),
+                                    )}
+                                </dd>
+                            </div>
+                        )}
+                        <div>
+                            <dt className="text-sm text-muted-foreground">
+                                Loại đơn
+                            </dt>
+                            <dd className="mt-1">
+                                {result.order.type === "TAI_BAN"
+                                    ? "Tại bàn"
+                                    : "Mang về"}
+                            </dd>
+                        </div>
+                        {result.context?.staff && (
+                            <div>
+                                <dt className="text-sm text-muted-foreground">
+                                    Nhân viên tạo đơn
+                                </dt>
+                                <dd className="mt-1 break-words">
+                                    {result.context.staff}
+                                </dd>
+                            </div>
+                        )}
+                        {result.order.customerName && (
+                            <div>
+                                <dt className="text-sm text-muted-foreground">
+                                    Khách hàng
+                                </dt>
+                                <dd className="mt-1 break-words">
+                                    {result.order.customerName}
+                                </dd>
+                            </div>
+                        )}
+                        {result.order.customerPhone && (
+                            <div>
+                                <dt className="text-sm text-muted-foreground">
+                                    Số điện thoại
+                                </dt>
+                                <dd className="mt-1">
+                                    {result.order.customerPhone}
+                                </dd>
+                            </div>
+                        )}
                         <div>
                             <dt className="text-sm text-muted-foreground">
                                 Trạng thái đơn hàng
@@ -159,6 +187,15 @@ export function OrderDetails({ orderId }: { orderId: string }) {
                         </div>
                         <OrderAmount orderId={orderId} detail={result} />
                     </dl>
+                    {result.order.note && (
+                        <section className="space-y-2 rounded-lg border bg-card p-4">
+                            <h2 className="font-medium">Ghi chú đơn</h2>
+                            <p className="whitespace-pre-wrap break-words text-sm">
+                                {result.order.note}
+                            </p>
+                        </section>
+                    )}
+
                     <section aria-label="Món đã gọi" className="space-y-3">
                         <h2 className="text-lg font-semibold">Món đã gọi</h2>
                         {!result.batches.length && <p>Đơn hàng chưa có món.</p>}
@@ -197,13 +234,26 @@ export function OrderDetails({ orderId }: { orderId: string }) {
                                                         {portion.note}
                                                     </p>
                                                 )}
-                                                {portion.status === "DA_HUY" &&
-                                                    batch.status ===
-                                                        "DA_XAC_NHAN" && (
-                                                        <p className="text-sm">
-                                                            Món đã hủy
-                                                        </p>
-                                                    )}
+                                                {kitchen.has(
+                                                    String(portion.id),
+                                                ) && (
+                                                    <p className="text-sm text-muted-foreground">
+                                                        {kitchenStatus[
+                                                            kitchen.get(
+                                                                String(
+                                                                    portion.id,
+                                                                ),
+                                                            )!
+                                                        ] ??
+                                                            "Đã cập nhật tiến độ"}
+                                                    </p>
+                                                )}
+                                                {portion.status ===
+                                                    "DA_HUY" && (
+                                                    <p className="text-sm">
+                                                        Món đã hủy
+                                                    </p>
+                                                )}
                                             </div>
                                             <span className="tabular-nums">
                                                 {money(
@@ -217,9 +267,80 @@ export function OrderDetails({ orderId }: { orderId: string }) {
                             </section>
                         ))}
                     </section>
+                    {manager && <OrderHistory orderId={orderId} />}
                 </>
             )}
         </div>
+    );
+}
+
+const activityLabels: Record<string, string> = {
+    "sales.order.created": "Tạo đơn",
+    "sales.order.updated": "Cập nhật đơn",
+    "sales.order.closed": "Đóng đơn",
+    "sales.order.cancelled": "Hủy đơn",
+};
+
+function OrderHistory({ orderId }: { orderId: string }) {
+    const [open, setOpen] = useState(false);
+    const history = useQuery({
+        queryKey: ["order-review", "activity", orderId],
+        enabled: open,
+        queryFn: ({ signal }) =>
+            readOperation<components["schemas"]["AuditLogPage"]>(
+                `/api/audit/logs?sourceModule=Sales&entityType=DonHang&entityId=${orderId}&pageSize=20`,
+                signal,
+            ),
+    });
+    return (
+        <details
+            className="rounded-lg border bg-card p-4"
+            onToggle={(event) => setOpen(event.currentTarget.open)}
+        >
+            <summary className="cursor-pointer font-medium">
+                Nhật ký hoạt động gần đây
+            </summary>
+            {open && history.isLoading && (
+                <p role="status" className="mt-3 text-sm">
+                    Đang tải nhật ký…
+                </p>
+            )}
+            {history.isError && (
+                <p role="alert" className="mt-3 text-sm">
+                    Không tải được nhật ký.{" "}
+                    <button
+                        className="underline"
+                        onClick={() => void history.refetch()}
+                    >
+                        Thử lại
+                    </button>
+                </p>
+            )}
+            {history.data?.items.length === 0 && (
+                <p className="mt-3 text-sm text-muted-foreground">
+                    Chưa có nhật ký cho đơn này.
+                </p>
+            )}
+            {history.data && (
+                <ul className="mt-3 divide-y text-sm">
+                    {history.data.items.map((event) => (
+                        <li key={event.eventId} className="space-y-1 py-2">
+                            <p className="font-medium">
+                                {activityLabels[event.action] ?? event.action}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                                {createdAt.format(
+                                    new Date(event.occurredAtUtc),
+                                )}
+                            </p>
+                            {event.reason && (
+                                <p className="break-words">{event.reason}</p>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </details>
     );
 }
 
@@ -268,6 +389,12 @@ function OrderAmount({ orderId, detail }: { orderId: string; detail: Order }) {
                 {estimate === null ? "Khách còn phải trả" : "Tạm tính"}
             </dt>
             <dd className="mt-1 font-semibold tabular-nums">{display}</dd>
+            {amount && (
+                <dd className="mt-1 text-xs tabular-nums text-muted-foreground">
+                    Tổng phải thu {money(Number(amount.obligation))} VND · Đã
+                    thu ròng {money(Number(amount.netCollected))} VND
+                </dd>
+            )}
         </div>
     );
 }

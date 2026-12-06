@@ -80,6 +80,7 @@ public sealed class SalesBillingAcceptanceSqlServerTests
             Assert.Equal(20000, invoice.Due);
             using var client = factory.CreateClient();
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/sales/orders/")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/sales/orders/directory")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/api/sales/orders/{order.Id}")).StatusCode);
             using var login = await client.PostAsJsonAsync("/api/identity/login", new { userName = "demo.staff", password = configuration["DemoSeed:Password"] });
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
@@ -104,6 +105,69 @@ public sealed class SalesBillingAcceptanceSqlServerTests
             var closedDetail = await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{closed.Id}");
             Assert.Equal("DONG", closedDetail!.Order.Status);
             Assert.Empty(closedDetail.Batches);
+
+            var newOrder = new PlaceOrderRequest("MANG_DI", null, day.Id, "Nguyễn Hà", "0901234567", "Giao tại quầy",
+                [new(item.Id, item.Variants.Single().Id, [], null)]);
+            var retryKey = Guid.NewGuid();
+            Task<HttpResponseMessage> PlaceOrder()
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "/api/sales/orders/with-first-batch")
+                { Content = JsonContent.Create(newOrder) };
+                request.Headers.Add("Idempotency-Key", retryKey.ToString());
+                return client.SendAsync(request);
+            }
+            var placements = await Task.WhenAll(PlaceOrder(), PlaceOrder());
+            using var createdResponse = Assert.Single(placements, x => x.StatusCode == HttpStatusCode.Created);
+            using var replayedResponse = Assert.Single(placements, x => x.StatusCode == HttpStatusCode.OK);
+            var placed = (await createdResponse.Content.ReadFromJsonAsync<OrderView>())!;
+            Assert.Equal(placed.Id, (await replayedResponse.Content.ReadFromJsonAsync<OrderView>())!.Id);
+            Assert.Single((await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{placed.Id}"))!.Batches);
+
+            async Task<OrderDirectoryPage> Directory(string query) =>
+                (await client.GetFromJsonAsync<OrderDirectoryPage>($"/api/sales/orders/directory?{query}"))!;
+
+            var all = await Directory("pageSize=1");
+            Assert.Equal(3, all.Counts.Total);
+            Assert.Equal(1, all.Counts.Pending);
+            Assert.Equal(1, all.Counts.Processing);
+            Assert.Equal(1, all.Counts.Completed);
+            Assert.Equal(placed.Id, Assert.Single(all.Items).Id);
+            var secondPage = await Directory("page=1&pageSize=1");
+            Assert.Equal(closed.Id, Assert.Single(secondPage.Items).Id);
+            var found = await Directory("q=nguyen&stage=PENDING&payment=UNPAID&staff=demo.staff&type=MANG_DI&sort=total-desc");
+            var pendingItem = Assert.Single(found.Items);
+            Assert.Equal(placed.Id, pendingItem.Id);
+            Assert.True(pendingItem.IsEstimate);
+            Assert.Equal(20000, pendingItem.Total);
+            Assert.Equal(placed.Id, Assert.Single((await Directory("q=0901234567")).Items).Id);
+            Assert.Equal(closed.Id, Assert.Single((await Directory($"q={closed.MaDon}")).Items).Id);
+            var localDate = placed.CreatedAt.ToOffset(TimeSpan.FromHours(7)).ToString("yyyy-MM-dd");
+            Assert.Equal(3, (await Directory($"from={localDate}&to={localDate}")).FilteredCount);
+            Assert.Empty((await Directory("from=2000-01-01&to=2000-01-01")).Items);
+            var beyond = await Directory("page=1&stage=COMPLETED");
+            Assert.Empty(beyond.Items);
+            Assert.Equal(1, beyond.FilteredCount);
+            Assert.Equal(3, beyond.Counts.Total);
+            Assert.Empty((await Directory("q=%25")).Items);
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await client.GetAsync("/api/sales/orders/directory?from=2026-12-31&to=2026-12-01")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"/api/sales/orders/{placed.Id}/cancel", new { reason = "Khách đổi ý" })).StatusCode);
+            using var manager = factory.CreateClient();
+            using var managerLogin = await manager.PostAsJsonAsync("/api/identity/login", new { userName = "demo.manager", password = configuration["DemoSeed:Password"] });
+            using var managerIdentity = JsonDocument.Parse(await managerLogin.Content.ReadAsStringAsync());
+            manager.DefaultRequestHeaders.Authorization = new("Bearer", managerIdentity.RootElement.GetProperty("accessToken").GetString());
+            Assert.Equal(HttpStatusCode.Conflict, (await manager.PostAsJsonAsync($"/api/sales/orders/{order.Id}/cancel", new { reason = "Đã có hóa đơn" })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await manager.PostAsJsonAsync($"/api/sales/orders/{placed.Id}/cancel", new { reason = "" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await manager.PostAsJsonAsync($"/api/sales/orders/{placed.Id}/cancel", new { reason = "Khách đổi ý" })).StatusCode);
+            var cancelledOrder = (await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{placed.Id}"))!;
+            Assert.Equal("HUY", cancelledOrder.Order.Status);
+            Assert.Equal("DA_HUY", Assert.Single(cancelledOrder.Batches).Status);
+            Assert.Equal(placed.Id, Assert.Single((await Directory("stage=CANCELLED")).Items).Id);
+            using var audit = JsonDocument.Parse(await manager.GetStringAsync($"/api/audit/logs?entityType=DonHang&entityId={placed.Id}"));
+            Assert.Contains(audit.RootElement.GetProperty("items").EnumerateArray(), entry =>
+                entry.GetProperty("action").GetString() == "sales.order.cancelled" &&
+                entry.GetProperty("reason").GetString() == "MO | 20000 VND | Khách đổi ý");
+
             var persisted = Assert.Single(await p.GetRequiredService<SalesDbContext>().Set<OutboxEntry>().AsNoTracking()
                 .Where(e => e.Type == "sales.batch_confirmed").ToArrayAsync());
             var message = new StoredIntegrationEvent(persisted.Id, persisted.AggregateId, persisted.AggregateVersion,
@@ -118,28 +182,41 @@ public sealed class SalesBillingAcceptanceSqlServerTests
             await Deliver();
             var fulfillment = p.GetRequiredService<FulfillmentDbContext>();
             var ticket = Assert.Single(await fulfillment.Tickets.AsNoTracking().ToArrayAsync());
+            var progress = (await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{order.Id}"))!.Context;
+            Assert.Equal("demo.staff", progress!.Staff);
+            Assert.Equal(new OrderPortionProgress(ticket.ChiTietDonId, ticket.TrangThai), Assert.Single(progress.Portions));
             Assert.Equal(batch.Portions.Single().Id, ticket.ChiTietDonId);
             Assert.Equal(1, ticket.Lan);
             Assert.Equal(1, await fulfillment.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM fulfillment.Inbox").SingleAsync());
             var voidKey = Guid.NewGuid();
-            async Task<HttpResponseMessage> VoidUnpaid()
+            async Task<HttpResponseMessage> Void(long id, Guid key, string? reason = null)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/billing/orders/{order.Id}/invoice/void")
+                using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/billing/orders/{id}/invoice/void")
                 {
-                    Content = JsonContent.Create(new CloseOrderRequest(day.Id))
+                    Content = JsonContent.Create(new VoidInvoiceRequest(day.Id, reason))
                 };
-                request.Headers.Add("Idempotency-Key", voidKey.ToString());
+                request.Headers.Add("Idempotency-Key", key.ToString());
                 return await client.SendAsync(request);
             }
-            Assert.Equal(HttpStatusCode.OK, (await VoidUnpaid()).StatusCode);
-            var replay = await VoidUnpaid();
+            using var badReason = await Void(order.Id, Guid.NewGuid(), "  ");
+            Assert.Equal(HttpStatusCode.BadRequest, badReason.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await Void(order.Id, voidKey, "Khách báo đổi món")).StatusCode);
+            using var replay = await Void(order.Id, voidKey, "Khách báo đổi món");
             Assert.True((await replay.Content.ReadFromJsonAsync<MoneyResult>())!.Replayed);
             var voided = await client.GetFromJsonAsync<InvoiceView>($"/api/billing/orders/{order.Id}/invoice");
             Assert.True(voided!.Voided);
             Assert.Equal("DA_HUY", voided.PaymentStatus);
             Assert.Equal(0, voided.Due);
-            Assert.Single(voided.Adjustments);
+            Assert.Equal("Khách báo đổi món", Assert.Single(voided.Adjustments).Reason);
+            using var billingAudit = JsonDocument.Parse(await manager.GetStringAsync($"/api/audit/logs?sourceModule=Billing&entityType=HoaDon&entityId={voided.Id}"));
+            Assert.Contains(billingAudit.RootElement.GetProperty("items").EnumerateArray(), entry =>
+                entry.GetProperty("action").GetString() == "billing.invoice.voided" &&
+                entry.GetProperty("reason").GetString() == "Khách báo đổi món");
             Assert.Equal("demo.staff", voided.Display!.CreatedByName);
+            using var salesAudit = JsonDocument.Parse(await manager.GetStringAsync($"/api/audit/logs?sourceModule=Sales&entityType=DonHang&entityId={order.Id}"));
+            Assert.Single(salesAudit.RootElement.GetProperty("items").EnumerateArray(), entry =>
+                entry.GetProperty("action").GetString() == "sales.order.cancelled" &&
+                entry.GetProperty("reason").GetString() == $"MO | Hóa đơn {voided.Id} | Khách báo đổi món");
             Assert.Equal("DA_HUY", (await fulfillment.Tickets.AsNoTracking().SingleAsync()).TrangThai);
             var cancelled = await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{order.Id}");
             Assert.Equal("HUY", cancelled!.Order.Status);
@@ -161,12 +238,29 @@ public sealed class SalesBillingAcceptanceSqlServerTests
             Assert.Null((await orders.ConfirmBatchAsync(new(paidOrder.Id, paidBatch.Number, staff), default)).Error);
             var paidInvoice = (await ledger.ForOrderAsync(paidOrder.Id, default))!.Value;
             Assert.Null((await ledger.CollectAsync(paidInvoice, new(day.Id, "TIEN_MAT", 20000, 20000, null), staff, Guid.NewGuid(), default)).Error);
+            async Task AssertVoidBlocked(string expected)
+            {
+                using var response = await Void(paidOrder.Id, Guid.NewGuid());
+                Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+                using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.Equal(expected, problem.RootElement.GetProperty("code").GetString());
+                var untouched = (await ledger.FindAsync(paidInvoice, default))!;
+                Assert.False(untouched.Voided);
+                Assert.Equal(20000, untouched.NetCollected);
+                Assert.Single(untouched.Payments);
+            }
+            await AssertVoidBlocked("billing.invoice.payment_exists");
+
             var paidLine = Assert.Single(paidBatch.Portions);
             var deliveredTicket = PhieuCheBien.CreateInitial(paidLine.Id, paidLine.Station, DateTime.UtcNow).Value!;
             Assert.True(deliveredTicket.Start(staff, DateTime.UtcNow).Succeeded);
+            fulfillment.Tickets.Add(deliveredTicket);
+            await fulfillment.SaveChangesAsync();
+            await AssertVoidBlocked("billing.invoice.preparation_started");
+            Assert.Equal(TicketStatus.InProgress, (await fulfillment.Tickets.AsNoTracking()
+                .SingleAsync(x => x.Id == deliveredTicket.Id)).TrangThai);
             Assert.True(deliveredTicket.MarkReady(staff, DateTime.UtcNow).Succeeded);
             Assert.True(deliveredTicket.Deliver(staff, DateTime.UtcNow).Succeeded);
-            fulfillment.Tickets.Add(deliveredTicket);
             await fulfillment.SaveChangesAsync();
             Assert.Equal(paidOrder.Id, (await ClosePaidOrder(HttpStatusCode.OK))!.ResourceId);
             Assert.True((await ClosePaidOrder(HttpStatusCode.OK))!.Replayed);

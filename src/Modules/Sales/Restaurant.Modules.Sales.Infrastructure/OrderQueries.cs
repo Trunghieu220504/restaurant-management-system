@@ -18,14 +18,20 @@ internal sealed class OrderQueries(SalesDbContext db) : IOrderQueries
             o.NhanBanLucTao, o.TenKhach, ToBatches(o))).ToArray(), total);
     }
 
-    public async Task<OrderDetailView?> FindAsync(long orderId, CancellationToken ct)
+    public Task<OrderDetailView?> FindAsync(long orderId, CancellationToken ct) =>
+        FindAsync(db.Orders.Where(o => o.Id == orderId), ct);
+
+    public Task<OrderDetailView?> FindOpenBySessionAsync(long sessionId, CancellationToken ct) =>
+        FindAsync(db.Orders.Where(o => o.PhienSuDungId == sessionId && o.TrangThai == OrderStatus.Open), ct);
+
+    private static async Task<OrderDetailView?> FindAsync(IQueryable<DonHang> query, CancellationToken ct)
     {
-        var order = await WithBatches(db.Orders.AsNoTracking())
-            .AsSingleQuery().SingleOrDefaultAsync(o => o.Id == orderId, ct);
+        var order = await WithBatches(query.AsNoTracking()).AsSingleQuery().SingleOrDefaultAsync(ct);
         if (order is null) return null;
 
         return new(new OrderView(order.Id, order.MaDon, order.Loai, order.NgayBanId, order.PhienSuDungId,
-            order.NhanBanLucTao, order.TenKhach, order.TrangThai), ToBatches(order));
+            order.NhanBanLucTao, order.TenKhach, order.TrangThai,
+            new DateTimeOffset(order.TaoLuc, TimeSpan.Zero), order.SoDienThoaiKhach, order.GhiChu), ToBatches(order));
     }
 
     private static IQueryable<DonHang> WithBatches(IQueryable<DonHang> orders) =>
