@@ -22,7 +22,7 @@ type Progress = {
 type Receipt = { id: string; status: string; progress?: Progress | null };
 type Request = { body: string; key: string };
 type SavedCheckout = { receipt: Receipt | null; request: Request | null };
-const statuses: Record<string, string> = {
+export const guestOrderStatuses: Record<string, string> = {
     CHO_XAC_NHAN: "Chờ xác nhận",
     DA_XAC_NHAN: "Đã xác nhận",
     DA_TU_CHOI: "Đã từ chối",
@@ -312,8 +312,9 @@ export function GuestCheckout({
             {receipt && !denied && grantId && (
                 <p aria-live="polite">
                     Đợt vừa gửi ·{" "}
-                    {statuses[receipt.progress?.status ?? receipt.status] ??
-                        receipt.status}
+                    {guestOrderStatuses[
+                        receipt.progress?.status ?? receipt.status
+                    ] ?? receipt.status}
                     {receipt.progress && receipt.progress.cancelled > 0 && (
                         <>
                             {" "}
