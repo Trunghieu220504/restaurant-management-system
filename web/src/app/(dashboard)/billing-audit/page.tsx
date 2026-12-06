@@ -90,8 +90,15 @@ function BillingAudit() {
             </header>
             <form
                 onSubmit={search}
-                className="grid gap-3 border-y py-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_2fr_auto] items-end"
+                aria-labelledby="audit-filters-title"
+                className="workspace-panel grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_auto]"
             >
+                <h2
+                    id="audit-filters-title"
+                    className="col-span-full font-semibold"
+                >
+                    Bộ lọc nhật ký
+                </h2>
                 <label className="grid gap-1 text-sm">
                     Từ ngày
                     <ValidatedInput
@@ -128,98 +135,111 @@ function BillingAudit() {
                     <Search aria-hidden="true" /> Lọc nhật ký
                 </Button>
             </form>
-            <ReadState {...result} />
-            {data &&
-                (data.items.length ? (
-                    <div
-                        className="overflow-x-auto rounded-md border"
-                        role="region"
-                        aria-label="Bảng nhật ký Billing"
-                        tabIndex={0}
-                    >
-                        <table className="w-full min-w-[38rem] text-left text-sm">
-                            <thead className="bg-muted">
-                                <tr>
-                                    {[
-                                        "Thời điểm (giờ Việt Nam)",
-                                        "Thao tác",
-                                        "Đối tượng",
-                                        "ID người thực hiện",
-                                        "Lý do",
-                                    ].map((label) => (
-                                        <th
-                                            key={label}
-                                            scope="col"
-                                            className="p-3"
-                                        >
-                                            {label}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {data.items.map((row) => (
-                                    <tr
-                                        key={row.eventId}
-                                        className="border-t align-top"
-                                    >
-                                        <td className="whitespace-nowrap p-3">
-                                            <time dateTime={row.occurredAtUtc}>
-                                                {vietnamDateTime.format(
-                                                    new Date(row.occurredAtUtc),
-                                                )}
-                                            </time>
-                                        </td>
-                                        <td className="p-3 font-medium">
-                                            {actions[row.action] ?? row.action}
-                                        </td>
-                                        <td className="p-3">
-                                            {entities[row.entityType] ??
-                                                row.entityType}{" "}
-                                            #{row.entityId}
-                                        </td>
-                                        <td className="min-w-32 break-all p-3">
-                                            {row.actorId ?? "Hệ thống"}
-                                        </td>
-                                        <td className="min-w-32 p-3 [overflow-wrap:anywhere]">
-                                            {row.reason || "—"}
-                                        </td>
+            <section
+                className="workspace-panel grid gap-4"
+                aria-labelledby="audit-results-title"
+            >
+                <h2 id="audit-results-title" className="font-semibold">
+                    Kết quả
+                </h2>
+                <ReadState {...result} />
+                {data &&
+                    (data.items.length ? (
+                        <div
+                            className="overflow-x-auto rounded-md border"
+                            role="region"
+                            aria-label="Bảng nhật ký Billing"
+                            tabIndex={0}
+                        >
+                            <table className="w-full min-w-[38rem] text-left text-sm">
+                                <thead className="bg-muted">
+                                    <tr>
+                                        {[
+                                            "Thời điểm (giờ Việt Nam)",
+                                            "Thao tác",
+                                            "Đối tượng",
+                                            "ID người thực hiện",
+                                            "Lý do",
+                                        ].map((label) => (
+                                            <th
+                                                key={label}
+                                                scope="col"
+                                                className="p-3"
+                                            >
+                                                {label}
+                                            </th>
+                                        ))}
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                ) : (
-                    <p role="status">
-                        Không có bản ghi Billing trong phạm vi đã chọn.
-                    </p>
-                ))}
-            {data && (pages > 1 || page > 1) && (
-                <nav
-                    aria-label="Phân trang nhật ký"
-                    className="flex flex-wrap items-center justify-end gap-3"
-                >
-                    <span role="status">
-                        Trang {page} / {pages}
-                    </span>
-                    <Button
-                        variant="outline"
-                        className="min-h-11"
-                        disabled={page === 1}
-                        onClick={() => setPage(page - 1)}
+                                </thead>
+                                <tbody>
+                                    {data.items.map((row) => (
+                                        <tr
+                                            key={row.eventId}
+                                            className="border-t align-top"
+                                        >
+                                            <td className="whitespace-nowrap p-3">
+                                                <time
+                                                    dateTime={row.occurredAtUtc}
+                                                >
+                                                    {vietnamDateTime.format(
+                                                        new Date(
+                                                            row.occurredAtUtc,
+                                                        ),
+                                                    )}
+                                                </time>
+                                            </td>
+                                            <td className="p-3 font-medium">
+                                                {actions[row.action] ??
+                                                    row.action}
+                                            </td>
+                                            <td className="p-3">
+                                                {entities[row.entityType] ??
+                                                    row.entityType}{" "}
+                                                #{row.entityId}
+                                            </td>
+                                            <td className="min-w-32 break-all p-3">
+                                                {row.actorId ?? "Hệ thống"}
+                                            </td>
+                                            <td className="min-w-32 p-3 [overflow-wrap:anywhere]">
+                                                {row.reason || "—"}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    ) : (
+                        <p role="status">
+                            Không có bản ghi Billing trong phạm vi đã chọn.
+                        </p>
+                    ))}
+                {data && (pages > 1 || page > 1) && (
+                    <nav
+                        aria-label="Phân trang nhật ký"
+                        className="flex flex-wrap items-center justify-end gap-3"
                     >
-                        <ChevronLeft aria-hidden="true" /> Trước
-                    </Button>
-                    <Button
-                        variant="outline"
-                        className="min-h-11"
-                        disabled={page >= pages}
-                        onClick={() => setPage(page + 1)}
-                    >
-                        Sau <ChevronRight aria-hidden="true" />
-                    </Button>
-                </nav>
-            )}
+                        <span role="status">
+                            Trang {page} / {pages}
+                        </span>
+                        <Button
+                            variant="outline"
+                            className="min-h-11"
+                            disabled={page === 1}
+                            onClick={() => setPage(page - 1)}
+                        >
+                            <ChevronLeft aria-hidden="true" /> Trước
+                        </Button>
+                        <Button
+                            variant="outline"
+                            className="min-h-11"
+                            disabled={page >= pages}
+                            onClick={() => setPage(page + 1)}
+                        >
+                            Sau <ChevronRight aria-hidden="true" />
+                        </Button>
+                    </nav>
+                )}
+            </section>
         </div>
     );
 }

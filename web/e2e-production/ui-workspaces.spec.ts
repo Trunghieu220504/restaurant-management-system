@@ -417,6 +417,55 @@ test("dish details use the matching demo photo until a replacement is uploaded",
         .toBeGreaterThan(0);
 });
 
+test("catalog reload refreshes both menu data and selling status", async ({
+    page,
+}) => {
+    await mockIdentity(page, { permissions: ["catalog.availability.manage"] });
+    await readFixtures(page);
+    let changed = false;
+    let failed = false;
+    await page.route("**/api/catalog/menu", (route) =>
+        route.fulfill({
+            json: {
+                ...menu,
+                items: menu.items.map((item) =>
+                    changed && item.id === "i"
+                        ? { ...item, name: "Bún bò Huế" }
+                        : item,
+                ),
+            },
+        }),
+    );
+    await page.route("**/api/catalog/availability", (route) =>
+        failed
+            ? route.fulfill({ status: 500 })
+            : route.fulfill({
+                  json: {
+                      businessDayId: "day",
+                      soldOut: changed ? [{ kind: "ITEM", targetId: "i" }] : [],
+                  },
+              }),
+    );
+    await page.goto("/menu");
+    await expect(
+        page.getByRole("switch", { name: "Bán Bún bò", exact: true }),
+    ).toBeChecked();
+    changed = true;
+    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    await expect(
+        page.getByText("Đã cập nhật thực đơn và trạng thái bán."),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("switch", { name: "Bán Bún bò Huế", exact: true }),
+    ).not.toBeChecked();
+    failed = true;
+    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    await expect(page.getByText("Không thể đọc tình trạng bán.")).toBeVisible();
+    await expect(
+        page.getByText("Đã cập nhật thực đơn và trạng thái bán."),
+    ).toHaveCount(0);
+});
+
 test("catalog temporary sold-out stays active and archived history remains available", async ({
     page,
 }) => {
@@ -893,7 +942,7 @@ test("manager overview handles checklist errors without inventing zeros", async 
     await expect(page.locator("dd").first()).toHaveText("5");
     await expect(
         page
-            .getByRole("region", { name: "Công việc ngày bán" })
+            .getByRole("region", { name: "Việc cần xử lý" })
             .getByRole("link", { name: "Xem đơn", exact: true }),
     ).toHaveAttribute("href", "/orders/view");
 });

@@ -312,42 +312,63 @@ export function SalesDayScreen({
                     trước khi tiếp tục đối soát.
                 </p>
             )}
-            <div className={styles.banner} aria-live="polite">
-                <CalendarDays size={22} />
-                <div>
-                    <span className={styles.label}>Trạng thái ngày</span>
+            <section
+                className="workspace-panel"
+                aria-label="Thông tin ngày bán"
+            >
+                <div className={styles.banner} aria-live="polite">
+                    <CalendarDays size={22} />
                     <div>
-                        {loading ? (
-                            "Đang tải…"
-                        ) : currentUnavailable ? (
-                            "Chưa xác minh được trạng thái ngày bán"
-                        ) : status ? (
-                            <StatusBadge
-                                tone={
-                                    status === "DANG_BAN"
-                                        ? "success"
+                        <span className={styles.label}>Trạng thái ngày</span>
+                        <div>
+                            {loading ? (
+                                "Đang tải…"
+                            ) : currentUnavailable ? (
+                                "Chưa xác minh được trạng thái ngày bán"
+                            ) : status ? (
+                                <StatusBadge
+                                    tone={
+                                        status === "DANG_BAN"
+                                            ? "success"
+                                            : status === "CHO_CHOT"
+                                              ? "warning"
+                                              : "neutral"
+                                    }
+                                >
+                                    {status === "DANG_BAN"
+                                        ? "ĐANG BÁN"
                                         : status === "CHO_CHOT"
-                                          ? "warning"
-                                          : "neutral"
-                                }
-                            >
-                                {status === "DANG_BAN"
-                                    ? "ĐANG BÁN"
-                                    : status === "CHO_CHOT"
-                                      ? "CHỜ CHỐT"
-                                      : "ĐÃ CHỐT"}
-                            </StatusBadge>
-                        ) : (
-                            "Chưa có ngày bán đang hoạt động"
-                        )}
+                                          ? "CHỜ CHỐT"
+                                          : "ĐÃ CHỐT"}
+                                </StatusBadge>
+                            ) : (
+                                "Chưa có ngày bán đang hoạt động"
+                            )}
+                        </div>
                     </div>
+                    {day && (
+                        <strong className={styles.date}>
+                            {displayDate(day.businessDate)}
+                        </strong>
+                    )}
                 </div>
-                {day && (
-                    <strong className={styles.date}>
-                        {displayDate(day.businessDate)}
-                    </strong>
+                {day && canManage && !loading && !currentUnavailable && (
+                    <dl className={styles.summary}>
+                        <div>
+                            <dt>Tiền đầu ngày</dt>
+                            <dd>
+                                {money(day.openingCash)} <small>VND</small>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Mở lúc</dt>
+                            <dd className={styles.timestamp}>
+                                {vietnamDateTime.format(new Date(day.openedAt))}
+                            </dd>
+                        </div>
+                    </dl>
                 )}
-            </div>
+            </section>
             {error && (
                 <p role="alert" className={styles.error}>
                     {error}
@@ -366,24 +387,13 @@ export function SalesDayScreen({
                     </div>
                 </section>
             )}
-            {day && canManage && !loading && !currentUnavailable ? (
-                <dl className={styles.summary}>
-                    <div>
-                        <dt>Tiền đầu ngày</dt>
-                        <dd>
-                            {money(day.openingCash)} <small>VND</small>
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>Mở lúc</dt>
-                        <dd className={styles.timestamp}>
-                            {vietnamDateTime.format(new Date(day.openedAt))}
-                        </dd>
-                    </div>
-                </dl>
-            ) : !loading && !currentUnavailable && canManage && !error ? (
-                <form className={styles.form} onSubmit={open}>
-                    <h2>Mở ngày bán</h2>
+            {!day && !loading && !currentUnavailable && canManage && !error && (
+                <form
+                    className={`workspace-panel ${styles.form}`}
+                    aria-labelledby="open-sales-day"
+                    onSubmit={open}
+                >
+                    <h2 id="open-sales-day">Mở ngày bán</h2>
                     <div className={styles.field}>
                         <VietnamDateField
                             label="Ngày kinh doanh"
@@ -409,19 +419,19 @@ export function SalesDayScreen({
                         {pending ? "Đang mở…" : "Mở ngày bán"}
                     </Button>
                 </form>
-            ) : null}
+            )}
             {day &&
                 canManage &&
                 checklist &&
                 !loading &&
                 !currentUnavailable &&
                 status !== "DA_CHOT" && (
-                    <section className={styles.closing}>
+                    <section
+                        className={`workspace-panel ${styles.closing}`}
+                        aria-labelledby="close-sales-day"
+                    >
                         <div className={styles.sectionHeading}>
-                            <div>
-                                <p className={styles.eyebrow}>ĐỐI SOÁT</p>
-                                <h2>Chốt ngày bán</h2>
-                            </div>
+                            <h2 id="close-sales-day">Chốt ngày bán</h2>
                             <StatusBadge
                                 tone={blockers.length ? "danger" : "success"}
                             >
@@ -519,70 +529,76 @@ export function SalesDayScreen({
                                         "Chưa tải được đối soát. Hãy tải lại ngày bán."
                                     )}
                                 </div>
-                                <div className={styles.field}>
-                                    <label htmlFor="counted-cash">
-                                        Tiền mặt kiểm đếm
+                                <fieldset className={styles.reconciliation}>
+                                    <legend>Kiểm đếm tiền mặt</legend>
+                                    <div className={styles.field}>
+                                        <label htmlFor="counted-cash">
+                                            Tiền mặt kiểm đếm
+                                        </label>
+                                        <MoneyInput
+                                            id="counted-cash"
+                                            value={countedCash}
+                                            onChange={setCountedCash}
+                                            disabled={pending}
+                                        />
+                                    </div>
+                                    {difference !== null && (
+                                        <p>
+                                            Chênh lệch tiền mặt{" "}
+                                            {money(difference)} VND
+                                        </p>
+                                    )}
+                                    {difference !== null &&
+                                        difference !== 0 && (
+                                            <div className={styles.field}>
+                                                <label htmlFor="difference-reason">
+                                                    Lý do chênh lệch
+                                                </label>
+                                                <ValidatedTextarea
+                                                    id="difference-reason"
+                                                    required
+                                                    maxLength={1000}
+                                                    value={differenceReason}
+                                                    onChange={(e) =>
+                                                        setDifferenceReason(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    disabled={pending}
+                                                />
+                                            </div>
+                                        )}
+                                    <label className={styles.checkbox}>
+                                        <input
+                                            type="checkbox"
+                                            checked={lateClose}
+                                            onChange={(e) =>
+                                                setLateClose(e.target.checked)
+                                            }
+                                            disabled={pending}
+                                        />{" "}
+                                        Chốt trễ
                                     </label>
-                                    <MoneyInput
-                                        id="counted-cash"
-                                        value={countedCash}
-                                        onChange={setCountedCash}
-                                        disabled={pending}
-                                    />
-                                </div>
-                                {difference !== null && (
-                                    <p>
-                                        Chênh lệch tiền mặt {money(difference)}{" "}
-                                        VND
-                                    </p>
-                                )}
-                                {difference !== null && difference !== 0 && (
-                                    <div className={styles.field}>
-                                        <label htmlFor="difference-reason">
-                                            Lý do chênh lệch
-                                        </label>
-                                        <ValidatedTextarea
-                                            id="difference-reason"
-                                            required
-                                            maxLength={1000}
-                                            value={differenceReason}
-                                            onChange={(e) =>
-                                                setDifferenceReason(
-                                                    e.target.value,
-                                                )
-                                            }
-                                            disabled={pending}
-                                        />
-                                    </div>
-                                )}
-                                <label className={styles.checkbox}>
-                                    <input
-                                        type="checkbox"
-                                        checked={lateClose}
-                                        onChange={(e) =>
-                                            setLateClose(e.target.checked)
-                                        }
-                                        disabled={pending}
-                                    />{" "}
-                                    Chốt trễ
-                                </label>
-                                {lateClose && (
-                                    <div className={styles.field}>
-                                        <label htmlFor="late-reason">
-                                            Lý do chốt trễ
-                                        </label>
-                                        <ValidatedTextarea
-                                            id="late-reason"
-                                            required
-                                            maxLength={1000}
-                                            value={lateReason}
-                                            onChange={(e) =>
-                                                setLateReason(e.target.value)
-                                            }
-                                            disabled={pending}
-                                        />
-                                    </div>
-                                )}
+                                    {lateClose && (
+                                        <div className={styles.field}>
+                                            <label htmlFor="late-reason">
+                                                Lý do chốt trễ
+                                            </label>
+                                            <ValidatedTextarea
+                                                id="late-reason"
+                                                required
+                                                maxLength={1000}
+                                                value={lateReason}
+                                                onChange={(e) =>
+                                                    setLateReason(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                disabled={pending}
+                                            />
+                                        </div>
+                                    )}
+                                </fieldset>
                                 <div className={styles.actions}>
                                     <Button
                                         disabled={finalizeDisabled}
@@ -603,8 +619,11 @@ export function SalesDayScreen({
                     </section>
                 )}
             {showHistory && (
-                <section className={styles.history}>
-                    <h2>Lịch sử ngày đã chốt</h2>
+                <section
+                    className={`workspace-panel ${styles.history}`}
+                    aria-labelledby="sales-day-history"
+                >
+                    <h2 id="sales-day-history">Lịch sử ngày đã chốt</h2>
                     {history.length === 0 ? (
                         <p>Chưa có snapshot.</p>
                     ) : (
