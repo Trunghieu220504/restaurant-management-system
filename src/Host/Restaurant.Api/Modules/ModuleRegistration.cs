@@ -43,6 +43,10 @@ public static class ModuleRegistration
         services.AddSeatingModule();
         services.AddCatalogModule();
         services.AddSalesModule();
+        services.AddScoped<Restaurant.Modules.Sales.Application.IOrderDirectory, OrderDirectory>();
+        services.AddScoped<Restaurant.Modules.Sales.Application.IOrderDetailContext, OrderDetailReader>();
+        services.AddScoped<Restaurant.Modules.Sales.Application.IOrderSessionLock, SalesOrderSessionLock>();
+        services.AddScoped<Restaurant.Modules.Sales.Application.ICancelPendingOrder, CancelPendingOrder>();
         services.AddScoped<IGuestOrderSessions, GuestOrderSessions>();
         services.AddScoped<GuestOrderService>();
         services.AddScoped<Restaurant.Modules.Sales.Contracts.IOrderSettlement, SettledPortions>();

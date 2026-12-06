@@ -29,7 +29,7 @@ internal sealed class OrderClosing(SalesDbContext sales, ISalesDayGate days, IOr
             if (order.TrangThai != OrderStatuses.Open) return new(null, "sales.order.not_open");
             var state = await settlement.GetStateAsync(orderId, ct);
             if (state is { PendingBatchCount: > 0 }) return new(null, SalesErrors.OrderHasPendingBatches);
-            if (state is null || !state.IsSettled) return new(null, "sales.order.processing_incomplete");
+            if (state is null || !state.IsSettled) return new(null, SalesErrors.OrderProcessingIncomplete);
 
             var confirmed = await SalesCloseChecks.ConfirmedPortionsAsync(sales, day, orderId, ct);
             var options = new DbContextOptionsBuilder<BillingDbContext>().UseSqlServer(sales.Database.GetDbConnection()).Options;

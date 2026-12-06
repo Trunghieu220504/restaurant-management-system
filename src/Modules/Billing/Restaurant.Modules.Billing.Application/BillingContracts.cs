@@ -53,13 +53,14 @@ public sealed record InvoiceView(long Id, long OrderId, string Number, Guid Busi
 }
 
 public sealed record CloseOrderRequest(Guid BusinessDayId);
+public sealed record VoidInvoiceRequest(Guid BusinessDayId, string? Reason);
 public interface ICloseOrder
 {
     Task<MoneyResult> CloseAsync(long orderId, Guid day, CancellationToken ct);
 }
 public interface IVoidUnpaidInvoice
 {
-    Task<MoneyResult> VoidAsync(long orderId, Guid day, Guid actor, Guid key, CancellationToken ct);
+    Task<MoneyResult> VoidAsync(long orderId, Guid day, Guid actor, Guid key, string? reason, CancellationToken ct);
 }
 public sealed record MoneyResult(long? ResourceId, string? Error = null, bool Replayed = false);
 

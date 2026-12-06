@@ -74,6 +74,7 @@ export function InvoiceScreen({ orderId }: { orderId: number }) {
     });
     const [edit, setEdit] = useState<Edit | null>(null);
     const [voidOpen, setVoidOpen] = useState(false);
+    const [voidReason, setVoidReason] = useState("");
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState("");
     const requests = useRef(new RequestAttempts());
@@ -308,6 +309,7 @@ export function InvoiceScreen({ orderId }: { orderId: number }) {
                             onOpenChange={(open) => {
                                 if (!busy) {
                                     setFailure("");
+                                    if (open) setVoidReason("");
                                     setVoidOpen(open);
                                 }
                             }}
@@ -330,6 +332,19 @@ export function InvoiceScreen({ orderId }: { orderId: number }) {
                                     phiếu chưa chế biến. Chỉ áp dụng khi đơn
                                     chưa thu tiền và bếp chưa bắt đầu làm món.
                                 </AlertDialogDescription>
+                                <label className="grid gap-1.5 text-sm">
+                                    Lý do hủy hóa đơn
+                                    <input
+                                        className="min-h-11 rounded-md border bg-background px-3"
+                                        required
+                                        maxLength={400}
+                                        value={voidReason}
+                                        disabled={busy}
+                                        onChange={(event) =>
+                                            setVoidReason(event.target.value)
+                                        }
+                                    />
+                                </label>
                                 {failure && (
                                     <p role="alert" className="text-red-700">
                                         {failure}
@@ -341,16 +356,25 @@ export function InvoiceScreen({ orderId }: { orderId: number }) {
                                     </AlertDialogCancel>
                                     <Button
                                         variant="destructive"
-                                        disabled={busy || !canVoid}
+                                        disabled={
+                                            busy ||
+                                            !canVoid ||
+                                            !voidReason.trim()
+                                        }
                                         onClick={() =>
                                             void write(
                                                 "void",
-                                                [orderId, bill.businessDayId],
+                                                [
+                                                    orderId,
+                                                    bill.businessDayId,
+                                                    voidReason.trim(),
+                                                ],
                                                 (key) =>
                                                     api.voidInvoice(
                                                         orderId,
                                                         bill.businessDayId,
                                                         key,
+                                                        voidReason.trim(),
                                                     ),
                                                 "Đã hủy hóa đơn.",
                                             )

@@ -958,9 +958,34 @@ test("order links open a read-only order with its current balance", async ({
         page.getByText("Đã hoàn thành", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("0 VND", { exact: true })).toBeVisible();
+    await page.route("**/api/sales/orders/directory?*", (route) =>
+        route.fulfill({
+            json: {
+                items: [
+                    {
+                        ...orders[1],
+                        createdAt: "2026-12-06T07:00:00Z",
+                        itemCount: 2,
+                        total: 80000,
+                        stage: "CHECKOUT",
+                        payment: "UNPAID",
+                    },
+                ],
+                filteredCount: 1,
+                counts: {
+                    total: 1,
+                    pending: 0,
+                    processing: 0,
+                    checkout: 1,
+                    completed: 0,
+                    cancelled: 0,
+                },
+            },
+        }),
+    );
     await page.getByRole("link", { name: "Về danh sách đơn" }).click();
     await expect(
-        page.getByRole("heading", { name: "Đơn hàng đang mở" }),
+        page.getByRole("heading", { name: "Quản lý đơn hàng" }),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: /DH-0002/ })).toHaveAttribute(
         "href",
@@ -1104,7 +1129,7 @@ for (const width of [320, 390, 844, 1440]) {
     });
 }
 
-test("table deep link finds its open order beyond the first page", async ({
+test("table deep link fetches its open order by session without scanning pages", async ({
     page,
 }) => {
     await mockIdentity(page, {
@@ -1114,32 +1139,28 @@ test("table deep link finds its open order beyond the first page", async ({
     const calls: string[] = [];
     await page.route("**/api/sales/orders/**", (route) => {
         const url = new URL(route.request().url());
-        calls.push(url.search);
-        const found =
-            url.searchParams.get("pageSize") === "100" &&
-            url.searchParams.get("page") === "1";
+        calls.push(url.pathname);
         return route.fulfill({
-            json: {
-                total: 101,
-                items: found
-                    ? [
-                          {
-                              ...orders[1],
-                              id: 101,
-                              sessionId: 1010,
-                              code: "DH-0101",
-                          },
-                      ]
-                    : [orders[0]],
-            },
+            json: url.pathname.endsWith("/session/1010")
+                ? {
+                      order: {
+                          ...orders[1],
+                          id: 101,
+                          sessionId: 1010,
+                          code: "DH-0101",
+                          status: "MO",
+                      },
+                      batches: [],
+                  }
+                : { total: 101, items: [orders[0]] },
         });
     });
     await page.goto("/orders?sessionId=1010");
     await expect(
         page.getByRole("heading", { name: "DH-0101 · Bàn 2", exact: true }),
     ).toBeVisible();
-    expect(calls.some((value) => value.includes("page=1&pageSize=100"))).toBe(
-        true,
+    expect(calls.filter((path) => path.endsWith("/session/1010"))).toHaveLength(
+        1,
     );
 });
 
@@ -1560,6 +1581,7 @@ test("invoice void requires confirmation and disables checkout for a voided invo
         requests++;
         expect(route.request().postDataJSON()).toEqual({
             businessDayId: "day",
+            reason: "Khách đổi ý",
         });
         voided = true;
         return route.fulfill({ json: { resourceId: 9 } });
@@ -1574,9 +1596,14 @@ test("invoice void requires confirmation and disables checkout for a voided invo
     await confirmation.getByRole("button", { name: "Quay lại" }).click();
     expect(requests).toBe(0);
     await cancel.click();
+    const confirmVoid = confirmation.getByRole("button", {
+        name: "Xác nhận hủy hóa đơn",
+    });
+    await expect(confirmVoid).toBeDisabled();
     await confirmation
-        .getByRole("button", { name: "Xác nhận hủy hóa đơn" })
-        .click();
+        .getByRole("textbox", { name: "Lý do hủy hóa đơn", exact: true })
+        .fill("Khách đổi ý");
+    await confirmVoid.click();
     await expect(
         page.getByRole("main").getByText("Đã hủy", { exact: true }),
     ).toBeVisible();

@@ -103,6 +103,9 @@ kể cả mã của Catalog, SalesDay và Seating đi qua, là `400`**.
 | `sales.pricing.changed` | 400 | Lúc xác nhận, giá hiện tại của Catalog khác giá đã chốt khi đặt; đợt không được xác nhận, hãy tạo đợt mới. |
 | `sales.order.not_found`, `sales.batch.not_found` | 404 | Không có đối tượng. |
 | `sales.order.not_open` | 409 | Đơn đã đóng hoặc hủy. |
+| `sales.order.has_invoice` | 409 | Đơn đã có hóa đơn. Dùng luồng hủy hóa đơn, điều chỉnh hoặc hoàn tiền. |
+| `sales.order.has_active_portions` | 409 | Đơn còn món đã xác nhận. |
+| `sales.batch.guest_needs_session` | 400 | Khách gọi món qua phiên bàn đang mở. |
 | `sales.order.session_has_open_order` | 409 | Phiên đã có đơn mở. |
 | `sales.order.changed` | 409 | Đơn bị người khác đổi cùng lúc; tải lại rồi thử lại. |
 | `sales.batch.not_pending` | 409 | Xác nhận, từ chối hoặc hủy một đợt không còn chờ xác nhận. |
@@ -120,6 +123,9 @@ Ghi chú và hủy phần món. Quy tắc: `400` cho `sales.input.invalid`, `404
 | `sales.portion.already_cancelled` | 409 | Phần món đã hủy hoặc đã ở trạng thái không thể hủy nữa. |
 | `sales.batch.not_pending` | 409 | Sửa ghi chú cho đợt không còn chờ xác nhận. |
 | `sales.order.not_open` | 409 | Đơn đã đóng hoặc hủy. |
+| `sales.order.has_invoice` | 409 | Đơn đã có hóa đơn. Dùng luồng hủy hóa đơn, điều chỉnh hoặc hoàn tiền. |
+| `sales.order.has_active_portions` | 409 | Đơn còn món đã xác nhận. |
+| `sales.batch.guest_needs_session` | 400 | Khách gọi món qua phiên bàn đang mở. |
 | `salesday.day.not_open` | 409 | Ngày bán của phần món không còn mở. |
 
 ### Đặt món của khách (`/api/public/guest-access/batches`)

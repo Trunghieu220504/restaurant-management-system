@@ -1,4 +1,4 @@
-﻿#:project ../tests/Restaurant.IntegrationTests/Restaurant.IntegrationTests.csproj
+#:project ../tests/Restaurant.IntegrationTests/Restaurant.IntegrationTests.csproj
 #:property PublishAot=false
 #:property RestorePackagesWithLockFile=false
 
@@ -25,7 +25,8 @@ var schemas = committed["components"]!["schemas"]!.AsObject();
 var visited = new HashSet<string>(StringComparer.Ordinal);
 
 foreach (var (name, operation) in actual["paths"]!.AsObject()
-    .Where(x => x.Key.StartsWith("/api/sales/orders", StringComparison.Ordinal)))
+    .Where(x => x.Key.StartsWith("/api/sales/orders", StringComparison.Ordinal) ||
+        x.Key == "/api/billing/orders/{orderId}/invoice/void"))
 {
     committed["paths"]![name] = operation!.DeepClone();
     CopyReferences(operation);
@@ -40,7 +41,7 @@ if (actual["tags"] is JsonArray tags && tags.FirstOrDefault(x => x?["name"]?.Get
 
 var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 await File.WriteAllTextAsync(path, committed.ToJsonString(options).Replace("\r\n", "\n") + "\n", new UTF8Encoding(false));
-Console.WriteLine("Exported actual Sales order metadata; unrelated contracts preserved. No database operation ran.");
+Console.WriteLine("Exported Sales order and invoice void metadata; unrelated contracts preserved. No database operation ran.");
 
 void CopyReferences(JsonNode? node)
 {
