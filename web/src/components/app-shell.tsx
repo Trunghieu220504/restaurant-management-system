@@ -15,11 +15,11 @@ import {
     MoreHorizontal,
     Package,
     ReceiptText,
-    UtensilsCrossed,
     UsersRound,
     X,
     type LucideIcon,
 } from "lucide-react";
+import { RestaurantLogo } from "@/components/restaurant-logo";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Forbidden } from "@/components/forbidden";
@@ -153,10 +153,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             href="/"
             className="flex min-h-16 items-center gap-2 border-b px-5 text-sm font-semibold"
         >
-            <UtensilsCrossed
-                aria-hidden="true"
-                className="size-8 rounded-md bg-primary p-1.5 text-white"
-            />
+            <RestaurantLogo />
             Restaurant OS
         </Link>
     );
@@ -227,7 +224,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
                 <div className="flex min-h-full flex-col">
                     <div className="flex items-center justify-between border-b px-4">
-                        <span className="font-semibold">Restaurant OS</span>
+                        <span className="flex items-center gap-2 font-semibold">
+                            <RestaurantLogo />
+                            Restaurant OS
+                        </span>
                         <Button
                             autoFocus
                             variant="ghost"
