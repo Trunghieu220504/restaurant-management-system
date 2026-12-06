@@ -893,7 +893,7 @@ test("manager overview handles checklist errors without inventing zeros", async 
     await expect(page.locator("dd").first()).toHaveText("5");
     await expect(
         page
-            .getByRole("region", { name: "Công việc ngày bán" })
+            .getByRole("region", { name: "Việc cần xử lý" })
             .getByRole("link", { name: "Xem đơn", exact: true }),
     ).toHaveAttribute("href", "/orders/view");
 });

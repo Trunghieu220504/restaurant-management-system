@@ -387,9 +387,6 @@
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 }
 /* Overview separates operational figures, current work and shortcuts. */
-.overview-workspace > section[aria-label="Công việc ngày bán"] {
-    background: transparent;
-}
 .overview-workspace dl {
     border: 0;
     padding: 0;
