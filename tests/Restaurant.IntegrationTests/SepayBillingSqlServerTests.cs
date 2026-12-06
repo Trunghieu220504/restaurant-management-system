@@ -68,9 +68,17 @@ public sealed class SepayBillingSqlServerTests : DayLedgerSqlFixture
         Assert.Equal(401, Status(await sepay.Notify(good, Auth("wrong"), default)));
         Assert.Equal(401, Status(await sepay.Notify(good, ApiKey, default)));
 
-        // Money going out, a bad id, short, excess and unknown-code transfers never confirm.
+        // An authenticated dashboard sample never confirms a pending payment, even if its code and amount match.
+        var sample = Transfer(0, qr.Code, 10000);
+        Assert.Equal(401, Status(await sepay.Notify(sample, Auth("wrong"), default)));
+        Assert.Equal(200, Status(await sepay.Notify(sample, Auth(), default)));
+        Assert.Equal(400, Status(await sepay.Notify(sample with { Id = null }, Auth(), default)));
+        Assert.Equal(400, Status(await sepay.Notify(sample with { Id = -1 }, Auth(), default)));
+        Assert.Equal(10000, (await ledger.FindAsync(invoice.Id, default))!.Due);
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM billing.SepayReview").SingleAsync());
+
+        // Money going out, short, excess and unknown-code transfers never confirm.
         Assert.Equal(200, Status(await sepay.Notify(Transfer(90, qr.Code, 10000, "out"), Auth(), default)));
-        Assert.Equal(400, Status(await sepay.Notify(Transfer(0, qr.Code, 10000), Auth(), default)));
         Assert.Equal(200, Status(await sepay.Notify(Transfer(91, qr.Code, 9000), Auth(), default)));
         Assert.Equal(200, Status(await sepay.Notify(Transfer(92, qr.Code, 11000), Auth(), default)));
         Assert.Equal(200, Status(await sepay.Notify(Transfer(93, "TEST000000000000", 10000), Auth(), default)));

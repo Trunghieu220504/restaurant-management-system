@@ -12,7 +12,7 @@ namespace Restaurant.Api.Modules;
 public sealed record SepayStart(Guid BusinessDayId, long Amount);
 
 /// <summary>Các trường SePay gửi khi có tiền vào tài khoản. Trường khác trong payload được bỏ qua.</summary>
-public sealed record SepayWebhook(long Id, string? Code, string? Content, string? TransferType, decimal TransferAmount);
+public sealed record SepayWebhook(long? Id, string? Code, string? Content, string? TransferType, decimal TransferAmount);
 
 /// <summary>Thông tin để nhân viên hiện mã QR cho khách. <c>QrUrl</c> đã mang đúng số tiền và nội dung chuyển khoản.</summary>
 public sealed record SepayQr(string Code, long Amount, string QrUrl, string BankName, string AccountNumber, string AccountName);
@@ -121,17 +121,19 @@ public sealed class SepayPayments(IConfiguration config, BillingDbContext db, IB
     {
         if (!Configured) return Problem("billing.sepay.unconfigured", 503);
         if (!KeyMatches(authorization)) return Results.Unauthorized();
-        if (n.Id <= 0) return Results.BadRequest();
+        if (n.Id is not { } id || id < 0) return Results.BadRequest();
+        // SePay's dashboard uses zero for a sample event. Acknowledge it without touching the ledger.
+        if (id == 0) return Ack();
         // Tiền ra khỏi tài khoản không liên quan đến thu tiền của khách.
         if (!string.Equals(n.TransferType, "in", StringComparison.OrdinalIgnoreCase)) return Ack();
 
         var amount = decimal.ToInt64(decimal.Truncate(n.TransferAmount));
         var code = ExtractCode(n);
-        if (code is null) return await Review(Excerpt(n.Content), n.Id, amount, "wrong_code", ct);
+        if (code is null) return await Review(Excerpt(n.Content), id, amount, "wrong_code", ct);
         var row = await Checkout(code, ct);
-        if (row is null) return await Review(code, n.Id, amount, "wrong_code", ct);
-        if (n.TransferAmount != row.Amount) return await Review(code, n.Id, amount, n.TransferAmount < row.Amount ? "underpaid" : "overpaid", ct);
-        return await Confirm(row, n.Id, ct);
+        if (row is null) return await Review(code, id, amount, "wrong_code", ct);
+        if (n.TransferAmount != row.Amount) return await Review(code, id, amount, n.TransferAmount < row.Amount ? "underpaid" : "overpaid", ct);
+        return await Confirm(row, id, ct);
     }
 
     private bool KeyMatches(string? header)
