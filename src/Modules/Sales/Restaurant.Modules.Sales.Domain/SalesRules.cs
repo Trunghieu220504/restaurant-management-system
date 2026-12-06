@@ -72,6 +72,8 @@ public static class SalesErrors
     public const string BatchEmpty = "sales.batch.empty";
     public const string BatchGuestNeedsSession = "sales.batch.guest_needs_session";
     public const string BatchLineInvalid = "sales.batch.line_invalid";
+    public const string GuestBatchLimit = "sales.batch.guest_batch_limit";
+    public const string GuestItemLimit = "sales.batch.guest_item_limit";
     public const string PricingInconsistent = "sales.pricing.inconsistent";
     public const string PricingChanged = "sales.pricing.changed";
     public const string PortionNotFound = "sales.portion.not_found";

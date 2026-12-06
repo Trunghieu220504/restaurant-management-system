@@ -193,11 +193,76 @@ test("guest can reopen table order history after scanning again in a new tab", a
     ).toBeVisible();
 });
 
+test("QR basket caps each dish across variants and the whole batch", async ({
+    page,
+}) => {
+    await page.route("**/api/public/menu", (route) =>
+        route.fulfill({
+            json: {
+                businessDayId: "day",
+                groups: [
+                    {
+                        id: "g",
+                        name: "Thực đơn",
+                        items: ["A", "B", "C", "D"].map((name) => ({
+                            id: name,
+                            name,
+                            variants: (name === "A"
+                                ? ["Nhỏ", "Lớn"]
+                                : ["Chuẩn"]
+                            ).map((variant) => ({
+                                id: name + variant,
+                                name: variant,
+                                price: 30000,
+                            })),
+                            optionGroups: [],
+                        })),
+                    },
+                ],
+            },
+        }),
+    );
+    await page.goto("/guest/T01");
+    const addTen = async (name: string) => {
+        const card = page
+            .getByRole("article")
+            .filter({ has: page.getByRole("heading", { name, exact: true }) });
+        await card.getByRole("button", { name: "Chọn", exact: true }).click();
+        await card
+            .getByRole("button", { name: "Tăng số lượng " + name })
+            .click({ clickCount: 9 });
+        await expect(
+            card.getByRole("button", { name: "Tăng số lượng " + name }),
+        ).toBeDisabled();
+    };
+    await addTen("A · Nhỏ");
+    const otherVariant = page
+        .getByRole("article")
+        .filter({ hasText: "A · Lớn" });
+    await expect(
+        otherVariant.getByRole("button", { name: "Chọn" }),
+    ).toBeDisabled();
+    await addTen("B · Chuẩn");
+    await addTen("C · Chuẩn");
+    const otherDish = page
+        .getByRole("article")
+        .filter({ hasText: "D · Chuẩn" });
+    await expect(page.getByText("Giỏ món · 30 phần")).toBeVisible();
+    await expect(
+        otherDish.getByRole("button", { name: "Chọn" }),
+    ).toBeDisabled();
+    await page.getByRole("button", { name: "Giảm số lượng A · Nhỏ" }).click();
+    await expect(otherDish.getByRole("button", { name: "Chọn" })).toBeEnabled();
+});
+
 test("keyboard skips navigation and staff recover a failed menu request", async ({
     page,
 }) => {
     await mockIdentity(page, { permissions: ["catalog.menu.manage"] });
     let status = 500;
+    await page.route("**/api/catalog/availability", (route) =>
+        route.fulfill({ json: { businessDayId: "day", soldOut: [] } }),
+    );
     await page.route("**/api/catalog/menu", (r) =>
         r.fulfill({
             status,

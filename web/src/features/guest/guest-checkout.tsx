@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createRequestKey } from "@/lib/request-key";
 import {
+    guestBatchLimitMessage,
+    guestItemLimitMessage,
+    guestPortionCounts,
+    maxGuestBatchPortions,
+    maxGuestItemPortions,
+} from "./order-limits";
+import {
     guestHeaders,
     readGuestStorage,
     writeGuestStorage,
@@ -79,6 +86,11 @@ export function GuestCheckout({
     const [until, setUntil] = useState(0);
     const [denied, setDenied] = useState(false);
     const [withdrawing, setWithdrawing] = useState(false);
+    const exceedsLimit =
+        count > maxGuestBatchPortions ||
+        [...guestPortionCounts(lines).values()].some(
+            (quantity) => quantity > maxGuestItemPortions,
+        );
     const request = useRef<Request | null>(saved?.request ?? null);
     useEffect(() => {
         if (storageKey)
@@ -191,7 +203,15 @@ export function GuestCheckout({
         }
     }
     async function send() {
-        if (!client || !count || !valid || pending.current || until || denied)
+        if (
+            !client ||
+            !count ||
+            !valid ||
+            exceedsLimit ||
+            pending.current ||
+            until ||
+            denied
+        )
             return;
         pending.current = true;
         setBusy(true);
@@ -239,6 +259,14 @@ export function GuestCheckout({
                 response.status === 400
                     ? await response.json().catch(() => null)
                     : null;
+            if (problem?.code === "sales.batch.guest_batch_limit") {
+                setMessage(guestBatchLimitMessage);
+                return;
+            }
+            if (problem?.code === "sales.batch.guest_item_limit") {
+                setMessage(guestItemLimitMessage);
+                return;
+            }
             if (
                 problem?.code === "sales.batch.line_invalid" ||
                 response.status === 422
@@ -287,7 +315,11 @@ export function GuestCheckout({
                             bàn chưa hỗ trợ gửi món.
                         </p>
                     )}
-                    {count > 50 && <p>Mỗi đợt gọi món tối đa 50 phần.</p>}
+                    {count >= maxGuestBatchPortions ? (
+                        <p>{guestBatchLimitMessage}</p>
+                    ) : exceedsLimit ? (
+                        <p>{guestItemLimitMessage}</p>
+                    ) : null}
                     {!valid && (
                         <p>
                             Kiểm tra lại món trong giỏ và số tùy chọn cần chọn.
@@ -298,7 +330,7 @@ export function GuestCheckout({
                         disabled={
                             !client ||
                             !valid ||
-                            count > 50 ||
+                            exceedsLimit ||
                             busy ||
                             !!until ||
                             denied
