@@ -84,9 +84,8 @@ public sealed class GuestOrderService(IOrderStore store, ISalesDayGate days, IGu
     }
 
     /// <summary>
-    /// Lets the guest withdraw a batch they sent while it still waits for staff (ADR-02 section 5). Locks are taken in
-    /// the same order as <see cref="SubmitAsync"/>: business day, guest session, then order. A batch staff already
-    /// decided on is refused, and cancelling twice returns the same receipt.
+    /// Keeps the legacy cancellation endpoint safe for older clients. Once submitted, a guest batch is read-only
+    /// to its guest, including while it waits for staff. Staff decisions use the existing order commands.
     /// </summary>
     public async Task<ServiceResult<GuestBatchReceipt>> CancelAsync(string token, long batchId, CancellationToken ct)
     {
@@ -103,15 +102,9 @@ public sealed class GuestOrderService(IOrderStore store, ISalesDayGate days, IGu
         // Another guest's or another session's batch looks the same as a missing one, like tracking does.
         if (await tx.FindGuestBatchOrderIdAsync(session, batchId, ct) is not { } orderId ||
             await tx.LockOrderAsync(orderId, ct) is not { } order ||
-            order.Dots.SingleOrDefault(batch => batch.Id == batchId) is not { } target)
+            !order.Dots.Any(batch => batch.Id == batchId))
             return ServiceResult<GuestBatchReceipt>.Fail(SalesErrors.BatchNotFound);
-        if (target.TrangThai == BatchStatus.Cancelled)
-            return ServiceResult<GuestBatchReceipt>.Ok(GuestBatchReceipt.From(batchId, target.TrangThai), replayed: true);
-
-        var cancelled = order.CancelBatch(target.SoDot);
-        if (!cancelled.Succeeded) return ServiceResult<GuestBatchReceipt>.Fail(cancelled.Error!);
-        return await OrderService.SaveAndCommitAsync(tx,
-            () => ServiceResult<GuestBatchReceipt>.Ok(GuestBatchReceipt.From(batchId, target.TrangThai)), ct);
+        return ServiceResult<GuestBatchReceipt>.Fail(SalesErrors.BatchGuestReadOnly);
     }
 
     private static Guid ScopeKey(Guid grant, Guid requestKey)
