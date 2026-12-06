@@ -63,7 +63,7 @@ export function AvailabilityEditor({
                         }}
                     >
                         <option value="VARIANT">Biến thể</option>
-                        <option value="TOPPING">Món thêm</option>
+                        <option value="TOPPING">Topping</option>
                         <option value="OPTION">Tùy chọn</option>
                     </select>
                 </label>

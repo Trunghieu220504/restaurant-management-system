@@ -243,7 +243,7 @@ export function DishBrowser({
                 {canChangeStock && (
                     <details className={s.advanced}>
                         <summary>
-                            Trạng thái biến thể, tùy chọn và món thêm
+                            Trạng thái biến thể, topping và tùy chọn
                         </summary>
                         <AvailabilityEditor
                             menu={menu}

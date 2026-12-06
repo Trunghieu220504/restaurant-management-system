@@ -451,7 +451,7 @@ export function CatalogEditor({
                                     editor.existing?.type ?? "TOPPING"
                                 }
                             >
-                                <option value="TOPPING">Món thêm</option>
+                                <option value="TOPPING">Topping</option>
                                 <option value="TUY_CHON">Tùy chọn</option>
                             </select>
                         </Field>
@@ -474,7 +474,7 @@ export function CatalogEditor({
                     )}
                     {editor.kind === "assignment" && (
                         <>
-                            <Field label="Nhóm tùy chọn hoặc món thêm">
+                            <Field label="Nhóm tùy chọn / topping">
                                 <ValidatedSelect
                                     value={optionGroupId}
                                     onChange={(event) =>
@@ -499,7 +499,7 @@ export function CatalogEditor({
                             <p className={styles.hint}>
                                 {availableOptionGroups.length
                                     ? `Nhóm có ${availableOptions} lựa chọn đang sử dụng. Nhập tối thiểu 0 nếu khách không bắt buộc chọn.`
-                                    : "Tạo nhóm và thêm lựa chọn tại mục Tùy chọn và món thêm trước khi gắn vào món."}
+                                    : "Tạo nhóm và thêm lựa chọn tại mục Tùy chọn & topping trước khi gắn vào món."}
                             </p>
                             <div className={styles.twoColumns}>
                                 <Field label="Số lựa chọn tối thiểu">
