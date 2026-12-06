@@ -18,7 +18,7 @@ type Invoice = components["schemas"]["InvoiceView"];
 const pageSize = 20;
 const orderStatus: Record<string, string> = {
     MO: "Đang mở",
-    DONG: "Đã đóng",
+    DONG: "Đã hoàn thành",
     HUY: "Đã hủy",
 };
 const batchStatus: Record<string, string> = {

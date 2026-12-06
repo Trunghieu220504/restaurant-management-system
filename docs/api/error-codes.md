@@ -137,8 +137,8 @@ Nguồn: [GuestOrders.cs](../../src/Host/Restaurant.Api/Modules/GuestOrders.cs).
 
 Gửi đợt thiếu hoặc sai `Idempotency-Key` bị coi là dữ liệu sai (`400`).
 
-Mã `sales.order.has_pending_batches`, `sales.order.has_active_portions` và `sales.batch.guest_needs_session` có trong domain nhưng
-chưa có endpoint nào đưa tới chúng (đóng đơn chưa có API), nên hiện chưa xuất hiện trong phản hồi.
+Khi gọi `POST /api/billing/orders/{orderId}/close`, mã `sales.order.has_pending_batches` trả 409 nếu còn đợt chờ xác nhận.
+Mã `sales.order.processing_incomplete` trả 409 nếu còn món hoặc sự cố chưa xử lý xong. Mã `sales.order.changed` trả 409 khi cần thử lại do dữ liệu hoặc khóa đơn vừa thay đổi.
 
 ## 4. Fulfillment
 

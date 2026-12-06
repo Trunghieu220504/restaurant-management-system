@@ -3,7 +3,7 @@ import { ValidatedInput } from "@/components/ui/validated-control";
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ export function LiveOrders() {
     ) : null;
 }
 function OrdersWorkspace() {
+    const router = useRouter();
     const { can } = usePermissions();
     const { user } = useAuth();
     const queryClient = useQueryClient();
@@ -173,6 +174,16 @@ function OrdersWorkspace() {
             await queryClient.invalidateQueries({ queryKey: ["live-orders"] });
             setBusy(false);
         }
+    }
+    async function completeOrder(target: LiveOrder) {
+        const completed = await update(
+            () =>
+                salesRequest(`/api/billing/orders/${target.id}/close`, {
+                    businessDayId: target.businessDayId,
+                }),
+            "Đơn đã hoàn thành.",
+        );
+        if (completed) router.push(`/orders/view?orderId=${target.id}`);
     }
     if (!allowed)
         return <p role="status">Bạn không có quyền quản lý đơn hàng.</p>;
@@ -633,16 +644,7 @@ function OrdersWorkspace() {
                                                 day.data?.status !== "DANG_BAN"
                                             }
                                             onClick={() =>
-                                                void update(async () => {
-                                                    await salesRequest(
-                                                        `/api/billing/orders/${order.id}/close`,
-                                                        {
-                                                            businessDayId:
-                                                                day.data!.id,
-                                                        },
-                                                    );
-                                                    select(null);
-                                                }, "Đã đóng đơn. Với ăn tại bàn, kết thúc phiên ở Sơ đồ bàn khi khách rời đi.")
+                                                void completeOrder(order)
                                             }
                                         >
                                             Đóng đơn đã xử lý xong

@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Api.Modules;
 using Restaurant.Modules.Billing.Application;
 using Restaurant.Modules.Catalog.Application;
+using Restaurant.Modules.Fulfillment.Domain;
 using Restaurant.Modules.Fulfillment.Infrastructure.Persistence;
 using Restaurant.Modules.Sales.Application;
 using Restaurant.Modules.Sales.Infrastructure.Messaging;
@@ -143,6 +144,35 @@ public sealed class SalesBillingAcceptanceSqlServerTests
             var cancelled = await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{order.Id}");
             Assert.Equal("HUY", cancelled!.Order.Status);
             Assert.Equal("DA_HUY", Assert.Single(Assert.Single(cancelled.Batches).Portions).Status);
+
+            var paidOrder = (await orders.CreateOrderAsync(new("MANG_DI", null, day.Id, "Checkout", staff), default)).Value!;
+            var paidBatch = (await orders.AddBatchAsync(new(paidOrder.Id, "NHAN_VIEN", null, staff, Guid.NewGuid(),
+                [new(item.Id, item.Variants.Single().Id, [], null)]), default)).Value!;
+            async Task<MoneyResult?> ClosePaidOrder(HttpStatusCode expected)
+            {
+                using var response = await client.PostAsJsonAsync($"/api/billing/orders/{paidOrder.Id}/close", new CloseOrderRequest(day.Id));
+                Assert.Equal(expected, response.StatusCode);
+                if (expected == HttpStatusCode.OK) return await response.Content.ReadFromJsonAsync<MoneyResult>();
+                using var error = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.Equal("sales.order.has_pending_batches", error.RootElement.GetProperty("code").GetString());
+                return null;
+            }
+            await ClosePaidOrder(HttpStatusCode.Conflict);
+            Assert.Null((await orders.ConfirmBatchAsync(new(paidOrder.Id, paidBatch.Number, staff), default)).Error);
+            var paidInvoice = (await ledger.ForOrderAsync(paidOrder.Id, default))!.Value;
+            Assert.Null((await ledger.CollectAsync(paidInvoice, new(day.Id, "TIEN_MAT", 20000, 20000, null), staff, Guid.NewGuid(), default)).Error);
+            var paidLine = Assert.Single(paidBatch.Portions);
+            var deliveredTicket = PhieuCheBien.CreateInitial(paidLine.Id, paidLine.Station, DateTime.UtcNow).Value!;
+            Assert.True(deliveredTicket.Start(staff, DateTime.UtcNow).Succeeded);
+            Assert.True(deliveredTicket.MarkReady(staff, DateTime.UtcNow).Succeeded);
+            Assert.True(deliveredTicket.Deliver(staff, DateTime.UtcNow).Succeeded);
+            fulfillment.Tickets.Add(deliveredTicket);
+            await fulfillment.SaveChangesAsync();
+            Assert.Equal(paidOrder.Id, (await ClosePaidOrder(HttpStatusCode.OK))!.ResourceId);
+            Assert.True((await ClosePaidOrder(HttpStatusCode.OK))!.Replayed);
+            var completed = await client.GetFromJsonAsync<OrderDetailView>($"/api/sales/orders/{paidOrder.Id}");
+            Assert.Equal("DONG", completed!.Order.Status);
+            Assert.True((await ledger.FindAsync(paidInvoice, default))!.Closed);
         }
         finally
         {

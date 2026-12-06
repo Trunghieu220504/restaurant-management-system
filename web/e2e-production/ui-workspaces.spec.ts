@@ -954,7 +954,9 @@ test("order links open a read-only order with its current balance", async ({
     ).toHaveCount(0);
     closed = true;
     await page.reload();
-    await expect(page.getByText("Đã đóng", { exact: true })).toBeVisible();
+    await expect(
+        page.getByText("Đã hoàn thành", { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("0 VND", { exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Về danh sách đơn" }).click();
     await expect(
@@ -1588,6 +1590,178 @@ test("invoice void requires confirmation and disables checkout for a voided invo
         page.getByRole("button", { name: "Ghi nhận khoản thu" }),
     ).toHaveCount(0);
     expect(requests).toBe(1);
+});
+
+test("manager archives a menu group, a topping and its option group", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: ["catalog.menu.manage"],
+    });
+    const group = {
+        id: "extra",
+        name: "Đồ ăn nhẹ",
+        active: true,
+        version: "v1",
+        sortOrder: 9,
+    };
+    const topping = {
+        id: "choice",
+        optionGroupId: "top",
+        name: "Thêm trân châu",
+        active: true,
+        version: "v1",
+        extraPrice: 12000,
+    };
+    const optionGroup = {
+        id: "top",
+        name: "Topping trà",
+        type: "TOPPING",
+        active: true,
+        version: "v1",
+        options: [topping],
+    };
+    const targets = new Map<
+        string,
+        { id: string; active: boolean; version: string }
+    >([
+        ["groups/extra", group],
+        ["option-groups/top", optionGroup],
+        ["option-groups/top/options/choice", topping],
+    ]);
+    await page.route("**/api/catalog/**", (route) => {
+        const req = route.request();
+        const path = new URL(req.url()).pathname.replace("/api/catalog/", "");
+        if (path === "menu")
+            return route.fulfill({
+                json: {
+                    ...menu,
+                    groups: [...menu.groups, group],
+                    optionGroups: [optionGroup],
+                },
+            });
+        const target = targets.get(path);
+        if (!target) return route.fulfill({ status: 404, json: {} });
+        expect(req.method()).toBe("PUT");
+        expect(req.postDataJSON()).toMatchObject({
+            active: false,
+            version: target.version,
+        });
+        target.active = false;
+        return route.fulfill({ json: target });
+    });
+
+    await page.goto("/menu");
+    await page.getByRole("button", { name: "Nhóm món", exact: true }).click();
+    const removeGroup = page.getByRole("button", {
+        name: "Xóa nhóm món Đồ ăn nhẹ",
+    });
+    await removeGroup.click();
+    await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Hủy", exact: true })
+        .click();
+    expect(group.active).toBe(true);
+    await removeGroup.click();
+    await page.getByRole("button", { name: "Xác nhận xóa nhóm món" }).click();
+    await expect(
+        page.getByText("Đã xóa Đồ ăn nhẹ khỏi thực đơn bán hàng."),
+    ).toBeVisible();
+    await expect(removeGroup).toHaveCount(0);
+
+    await page
+        .getByRole("button", { name: "Tùy chọn & topping", exact: true })
+        .click();
+    await page
+        .getByRole("button", { name: "Chi tiết nhóm Topping trà" })
+        .click();
+    await page
+        .getByRole("button", { name: "Xóa lựa chọn Thêm trân châu" })
+        .click();
+    await page.getByRole("button", { name: "Xác nhận xóa lựa chọn" }).click();
+    await expect(
+        page.getByText("Đã xóa Thêm trân châu khỏi thực đơn bán hàng."),
+    ).toBeVisible();
+    await page
+        .getByRole("button", { name: "Xóa nhóm tùy chọn Topping trà" })
+        .click();
+    await page
+        .getByRole("button", { name: "Xác nhận xóa nhóm tùy chọn" })
+        .click();
+    await expect(
+        page.getByText("Đã xóa Topping trà khỏi thực đơn bán hàng."),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("button", { name: "Xóa nhóm tùy chọn Topping trà" }),
+    ).toHaveCount(0);
+});
+
+test("checkout explains an unfinished order and shows completed status after retry", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        permissions: ["sales.orders.manage", "billing.payments.collect"],
+    });
+    await readFixtures(page);
+    let finished = false;
+    let attempts = 0;
+    await page.route("**/api/billing/orders/1/invoice", (route) =>
+        route.fulfill({
+            json: {
+                id: 9,
+                orderId: 1,
+                number: "HD-1",
+                businessDayId: "day",
+                closed: finished,
+                obligation: 50000,
+                due: 0,
+                available: 0,
+                netCollected: 50000,
+                reserved: 0,
+                payments: [],
+                waivers: [],
+                lines: [],
+            },
+        }),
+    );
+    await page.route("**/api/sales/orders/1", (route) =>
+        route.fulfill({
+            json: {
+                order: { ...orders[0], status: finished ? "DONG" : "MO" },
+                batches: [],
+            },
+        }),
+    );
+    await page.route("**/api/billing/orders/1/close", (route) => {
+        expect(route.request().postDataJSON()).toEqual({
+            businessDayId: "day",
+        });
+        if (++attempts === 1)
+            return route.fulfill({
+                status: 409,
+                json: { code: "sales.order.processing_incomplete" },
+            });
+        finished = true;
+        return route.fulfill({ json: { resourceId: 1 } });
+    });
+    await page.goto("/orders?orderId=1&tab=pay");
+    const close = page.getByRole("button", { name: "Đóng đơn đã xử lý xong" });
+    await close.click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(
+        "Đơn còn món chưa giao",
+    );
+    await expect(page).toHaveURL(/tab=pay/);
+    await close.click();
+    await expect(page).toHaveURL(/\/orders\/view\?orderId=1$/);
+    await expect(
+        page.getByText("Đã hoàn thành", { exact: true }),
+    ).toBeVisible();
+    await expect(close).toHaveCount(0);
+    await page.reload();
+    await expect(
+        page.getByText("Đã hoàn thành", { exact: true }),
+    ).toBeVisible();
 });
 
 test("staff counts never request the manager-only ingredient catalog", async ({

@@ -55,6 +55,22 @@ export async function salesRequest<T>(
                 "Giá món đã thay đổi. Hãy kiểm tra giỏ món trước khi gửi lại.",
             "billing.order.not_settled":
                 "Đơn còn món chưa giao hoặc nghĩa vụ chưa xử lý xong.",
+            "sales.order.has_pending_batches":
+                "Đơn còn đợt gọi món chờ xác nhận. Hãy xử lý ở mục Chờ xác nhận.",
+            "sales.order.processing_incomplete":
+                "Đơn còn món chưa giao hoặc sự cố chưa xử lý. Hãy kiểm tra mục Giao món và Sự cố món.",
+            "sales.order.changed":
+                "Đơn vừa thay đổi. Hãy thử lại sau khi dữ liệu được cập nhật.",
+            "sales.order.not_open":
+                "Đơn đã hoàn tất hoặc đã hủy. Hãy mở trang xem đơn để kiểm tra.",
+            "billing.invoice.unsettled":
+                "Số tiền đã thu chưa khớp số tiền phải thu. Hãy đối soát hóa đơn trước khi đóng đơn.",
+            "billing.invoice.missing_charges":
+                "Hóa đơn còn thiếu món đã xác nhận. Hãy tải lại và kiểm tra hóa đơn.",
+            "billing.transfer.pending":
+                "Hóa đơn còn giao dịch chuyển khoản chờ xác nhận.",
+            "billing.refund.pending":
+                "Hóa đơn còn yêu cầu hoàn tiền đang xử lý.",
         };
         throw new Error(
             messages[problem.code] ??
