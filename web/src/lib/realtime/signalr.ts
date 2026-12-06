@@ -4,20 +4,9 @@ import { getAccessToken } from "@/lib/auth/token-store";
 import type { OperationEvent, OperationsTransport } from "./operations";
 
 export async function operationsAccessToken() {
-    const token = getAccessToken();
-    if (token) {
-        try {
-            const encoded = token
-                .split(".")[1]
-                .replace(/-/g, "+")
-                .replace(/_/g, "/");
-            const { exp } = JSON.parse(atob(encoded));
-            if (Number(exp) * 1000 > Date.now() + 30000) return token;
-        } catch {
-            // A missing expiry requires a refresh before reconnecting.
-        }
-    }
-    return (await refreshAccessTokenSingleFlight()) ?? "";
+    return (
+        getAccessToken(30_000) ?? (await refreshAccessTokenSingleFlight()) ?? ""
+    );
 }
 
 export function createSignalRTransport<T>(

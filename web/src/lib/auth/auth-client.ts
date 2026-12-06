@@ -54,7 +54,7 @@ async function requestNewAccessToken(version: number): Promise<string | null> {
 
         const data: LoginResult = await response.json();
         if (version !== sessionVersion) return null;
-        setAccessToken(data.accessToken);
+        setAccessToken(data.accessToken, data.expiresAt);
         return data.accessToken;
     } catch {
         if (version === sessionVersion) clearAccessToken();
@@ -121,7 +121,7 @@ export async function login(
 
     const data: LoginResult = await response.json();
     sessionVersion++;
-    setAccessToken(data.accessToken);
+    setAccessToken(data.accessToken, data.expiresAt);
     return data;
 }
 
