@@ -276,6 +276,7 @@ export function GuestCheckout({
             aria-label="Giỏ và trạng thái gọi món"
             className="guest-checkout sticky z-20 mx-auto max-w-xl space-y-1 rounded-xl bg-white px-4 py-2 shadow-sm"
         >
+            {client && count === 0 && <p>Tổng cộng 0 đ</p>}
             {count > 0 && (
                 <>
                     <h2 className="font-bold">Giỏ món · {count} phần</h2>

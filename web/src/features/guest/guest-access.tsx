@@ -93,7 +93,8 @@ export function useGuestAccess(tableCode: string) {
         const clientKey = "guest-client:" + tableCode;
         const rememberedClient = browserClient(clientKey);
         const client = saved?.client ?? rememberedClient ?? createRequestKey();
-        let grantId = saved?.grantId ?? null;
+        let grantId =
+            saved?.grantId ?? readGuestStorage<string>(key, "browser");
         let active = true;
         let revision = 0;
         let timer: ReturnType<typeof setTimeout>;
@@ -103,7 +104,10 @@ export function useGuestAccess(tableCode: string) {
             clearTimeout(expiryTimer);
             if (grantId) {
                 writeGuestStorage("guest-cart:" + grantId, null);
+                writeGuestStorage("guest-cart:" + grantId, null, "browser");
                 writeGuestStorage("guest-checkout:" + grantId, null);
+                if (readGuestStorage<string>(key, "browser") === grantId)
+                    writeGuestStorage(key, null, "browser");
             }
             grantId = null;
             writeGuestStorage(key, null);
@@ -124,6 +128,7 @@ export function useGuestAccess(tableCode: string) {
                 if (grantId && grantId !== session.grantId) clearGrant();
                 grantId = session.grantId;
                 writeGuestStorage(key, { client, grantId });
+                writeGuestStorage(key, grantId, "browser");
                 try {
                     localStorage.setItem(clientKey, client);
                 } catch {
