@@ -172,36 +172,58 @@ function GuestMenuContent({
     };
 
     return (
-        <main className="guest-workspace relative mx-auto min-h-dvh w-full max-w-7xl bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] text-slate-800">
+        <main className="guest-workspace relative mx-auto min-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] w-full max-w-7xl bg-slate-50 pb-4 text-slate-800">
             <h1 className="sr-only">Thực đơn tại bàn {tableCode}</h1>
             {/* Top Banner: QR Table Identity */}
-            <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                    <div className="size-9 rounded-xl bg-primary text-white flex items-center justify-center font-black text-sm shadow-md shadow-teal-100">
-                        R
-                    </div>
-                    <div>
-                        <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-slate-900 text-sm">
-                                {tableCode}
-                            </span>
+            <header className="guest-header sticky z-30 bg-white/95 backdrop-blur">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="size-9 shrink-0 rounded-xl bg-primary text-white flex items-center justify-center font-black text-sm shadow-md shadow-teal-100">
+                            R
                         </div>
-                        <p className="text-[11px] text-slate-600">
-                            Thực đơn tại bàn
-                        </p>
+                        <div>
+                            <div className="flex items-center gap-1.5">
+                                <span className="break-all font-bold text-slate-900 text-sm">
+                                    {tableCode}
+                                </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600">
+                                Thực đơn tại bàn
+                            </p>
+                        </div>
                     </div>
+
+                    <Link
+                        href="/login"
+                        prefetch={false}
+                        className="shrink-0 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded-xl transition-colors flex items-center gap-1"
+                    >
+                        <User size={13} />
+                        <span>Đăng nhập</span>
+                    </Link>
                 </div>
 
-                <Link
-                    href="/login"
-                    prefetch={false}
-                    className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded-xl transition-colors flex items-center gap-1"
+                <nav
+                    aria-label="Danh mục thực đơn"
+                    className="flex items-center gap-2 overflow-x-auto border-b bg-card px-4 py-2.5 [&>button]:min-h-11 [&>button]:shrink-0"
                 >
-                    <User size={13} />
-                    <span>Đăng nhập</span>
-                </Link>
-            </div>
-
+                    {categories.map((cat) => (
+                        <button
+                            key={cat.key}
+                            aria-pressed={activeCategory === cat.key}
+                            onClick={() => setActiveCategory(cat.key)}
+                            className={cn(
+                                "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors",
+                                activeCategory === cat.key
+                                    ? "bg-primary text-white shadow-sm"
+                                    : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                            )}
+                        >
+                            {cat.label}
+                        </button>
+                    ))}
+                </nav>
+            </header>
             <div className="px-4 pt-3">
                 <p role="status" className="text-xs">
                     {message}
@@ -236,25 +258,6 @@ function GuestMenuContent({
                     />
                 </label>
             </div>
-            {/* Category Pills */}
-            <div className="sticky top-[61px] z-20 flex items-center gap-2 overflow-x-auto border-b bg-card px-4 py-2.5 [&>button]:min-h-11 [&>button]:shrink-0">
-                {categories.map((cat) => (
-                    <button
-                        key={cat.key}
-                        aria-pressed={activeCategory === cat.key}
-                        onClick={() => setActiveCategory(cat.key)}
-                        className={cn(
-                            "px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors",
-                            activeCategory === cat.key
-                                ? "bg-primary text-white shadow-sm"
-                                : "bg-slate-100 text-slate-600 hover:bg-slate-200",
-                        )}
-                    >
-                        {cat.label}
-                    </button>
-                ))}
-            </div>
-
             {/* Menu List */}
             <section aria-label="Thực đơn">
                 <fieldset
