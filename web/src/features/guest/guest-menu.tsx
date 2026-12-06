@@ -11,6 +11,12 @@ import {
     writeGuestStorage,
 } from "./guest-storage";
 import { GuestCheckout } from "./guest-checkout";
+import {
+    guestItemLimitMessage,
+    guestPortionCounts,
+    maxGuestBatchPortions,
+    maxGuestItemPortions,
+} from "./order-limits";
 import { GuestOrderHistory } from "./guest-order-history";
 import { cn } from "@/lib/utils";
 
@@ -140,6 +146,15 @@ function GuestMenuContent({
         (s, it) => s + it.quantity,
         0,
     );
+    const cartLines = menuItems
+        .filter((dish) => cart[dish.id])
+        .map((dish) => ({
+            menuItemId: dish.menuItemId,
+            variantId: dish.id,
+            ...cart[dish.id],
+            optionIds: selected[dish.id] ?? [],
+        }));
+    const portionsByItem = guestPortionCounts(cartLines);
     const cartTotalPrice = Object.entries(cart).reduce(
         (sum, [dishIdStr, item]) => {
             const dish = menuItems.find((d) => d.id === dishIdStr);
@@ -163,6 +178,21 @@ function GuestMenuContent({
 
     const handleAddToCart = (dish: (typeof menuItems)[number]) => {
         setCart((prev) => {
+            const total = Object.values(prev).reduce(
+                (sum, item) => sum + item.quantity,
+                0,
+            );
+            const itemTotal = menuItems
+                .filter((variant) => variant.menuItemId === dish.menuItemId)
+                .reduce(
+                    (sum, variant) => sum + (prev[variant.id]?.quantity ?? 0),
+                    0,
+                );
+            if (
+                total >= maxGuestBatchPortions ||
+                itemTotal >= maxGuestItemPortions
+            )
+                return prev;
             const current = prev[dish.id];
             const newQty = (current?.quantity || 0) + 1;
             return {
@@ -315,6 +345,12 @@ function GuestMenuContent({
                     >
                         {filteredDishes.map((dish) => {
                             const cartItem = cart[dish.id];
+                            const atItemLimit =
+                                (portionsByItem.get(dish.menuItemId) ?? 0) >=
+                                maxGuestItemPortions;
+                            const canAdd =
+                                !atItemLimit &&
+                                cartItemsCount < maxGuestBatchPortions;
 
                             return (
                                 <article key={dish.id} className="guest-dish">
@@ -477,6 +513,7 @@ function GuestMenuContent({
                                                     {cartItem.quantity}
                                                 </span>
                                                 <button
+                                                    disabled={!canAdd}
                                                     onClick={() =>
                                                         handleAddToCart(dish)
                                                     }
@@ -484,22 +521,28 @@ function GuestMenuContent({
                                                         "Tăng số lượng " +
                                                         dish.name
                                                     }
-                                                    className="size-10 rounded-lg bg-primary text-white font-bold flex items-center justify-center shadow-xs hover:bg-primary/90 transition-colors"
+                                                    className="size-10 rounded-lg bg-primary text-white font-bold flex items-center justify-center shadow-xs hover:bg-primary/90 transition-colors disabled:opacity-50"
                                                 >
                                                     <Plus size={14} />
                                                 </button>
                                             </div>
                                         ) : (
                                             <button
+                                                disabled={!canAdd}
                                                 onClick={() =>
                                                     handleAddToCart(dish)
                                                 }
-                                                className="flex items-center gap-1 bg-primary hover:bg-primary/90 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition-colors"
+                                                className="flex items-center gap-1 bg-primary hover:bg-primary/90 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition-colors disabled:opacity-50"
                                             >
                                                 <Plus size={14} /> Chọn
                                             </button>
                                         )}
                                     </div>
+                                    {atItemLimit && (
+                                        <p className="col-span-full text-xs text-muted-foreground">
+                                            {guestItemLimitMessage}
+                                        </p>
+                                    )}
                                 </article>
                             );
                         })}
@@ -512,14 +555,7 @@ function GuestMenuContent({
                     grantId={access?.grantId ?? null}
                     count={cartItemsCount}
                     total={cartTotalPrice}
-                    lines={menuItems
-                        .filter((dish) => cart[dish.id])
-                        .map((dish) => ({
-                            menuItemId: dish.menuItemId,
-                            variantId: dish.id,
-                            ...cart[dish.id],
-                            optionIds: selected[dish.id] ?? [],
-                        }))}
+                    lines={cartLines}
                     valid={Object.keys(cart).every((id) =>
                         menuItems.some(
                             (d) =>

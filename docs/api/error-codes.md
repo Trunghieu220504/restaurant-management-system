@@ -133,6 +133,8 @@ Nguồn: [GuestOrders.cs](../../src/Host/Restaurant.Api/Modules/GuestOrders.cs).
 | Gửi đợt | `sales.order.not_open`, `sales.order.changed`, `sales.order.session_has_open_order` | 409 |
 | Gửi đợt | `sales.batch.guest_needs_session` (đợt của khách chỉ áp dụng cho đơn tại bàn) | 400 |
 | Gửi đợt | mọi mã khác (`sales.batch.line_invalid` kèm `lineErrors[]`, `sales.input.invalid`, ngày bán không mở, phiên đã đóng) | 400 |
+| Gửi đợt | `sales.batch.guest_batch_limit` | 400 khi vượt 30 phần trong một đợt. |
+| Gửi đợt | `sales.batch.guest_item_limit` | 400 khi một món vượt 10 phần, tính gộp các biến thể. |
 | Theo dõi đợt | `sales.batch.not_found` (đợt của khách khác, kể cả cùng bàn, cũng là 404) | 404 |
 | Hủy đợt | `sales.batch.not_found` | 404 |
 | Hủy đợt | `sales.batch.not_pending`, `sales.order.not_open`, `sales.order.changed`, `salesday.day.not_open` | 409 |
