@@ -4,13 +4,14 @@ import { formatPrice, type CatalogMenu } from "./api";
 import { isSoldOut, unavailableItem } from "./availability";
 import {
     AvailabilityEditor,
-    useAvailabilityEditor,
+    type useAvailabilityEditor,
 } from "./availability-editor";
 import { MenuPhoto, menuPhotoSource, PhotoUpload } from "./menu-photo";
 import s from "./catalog.module.css";
 
 export function DishBrowser({
     menu,
+    availability,
     manage,
     canChangeStock,
     refresh,
@@ -18,6 +19,7 @@ export function DishBrowser({
     onSelect,
 }: {
     menu: CatalogMenu;
+    availability: ReturnType<typeof useAvailabilityEditor>;
     manage: boolean;
     canChangeStock: boolean;
     refresh: () => Promise<void>;
@@ -27,7 +29,7 @@ export function DishBrowser({
     const [groupId, setGroup] = useState("");
     const [search, setSearch] = useState("");
     const [lifecycle, setLifecycle] = useState("active");
-    const { stock, write } = useAvailabilityEditor();
+    const { stock, write } = availability;
     const groups = new Map(menu.groups.map((g) => [g.id, g]));
     const currentGroup = groups.get(groupId);
     const query = search.trim().toLocaleLowerCase("vi");
