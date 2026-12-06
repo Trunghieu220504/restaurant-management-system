@@ -46,6 +46,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
     const [reportReason, setReportReason] = useState("");
     const [decisionReason, setDecisionReason] = useState("");
     const [notice, setNotice] = useState("");
+    const [reloading, setReloading] = useState(false);
     const incidents = useQuery({
         queryKey: ["fulfillment", "pending-incidents"],
         refetchInterval: 3000,
@@ -79,6 +80,18 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
         }
         await refresh();
     }, refresh);
+    async function reload() {
+        command.reset();
+        setNotice("");
+        setReloading(true);
+        try {
+            const results = await refresh();
+            if (results.every((result) => result.isSuccess))
+                setNotice("Đã cập nhật danh sách phiếu và sự cố.");
+        } finally {
+            setReloading(false);
+        }
+    }
     const pendingTickets = new Set(
         incidents.data?.map((row) => String(row.ticketId)),
     );
@@ -105,17 +118,11 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                 <Button
                     variant="outline"
                     className="min-h-11"
-                    disabled={
-                        command.isPending ||
-                        incidents.isFetching ||
-                        candidates.isFetching
-                    }
-                    onClick={() => {
-                        command.reset();
-                        void refresh();
-                    }}
+                    disabled={command.isPending || reloading}
+                    aria-busy={reloading}
+                    onClick={() => void reload()}
                 >
-                    Tải lại
+                    {reloading ? "Đang tải…" : "Tải lại"}
                 </Button>
             </div>
             {loading && <p role="status">Đang tải phiếu và sự cố…</p>}
