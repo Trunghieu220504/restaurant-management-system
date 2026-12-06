@@ -244,7 +244,7 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
     }
 
     [SqlServerFact]
-    public async Task Guest_cancels_only_its_own_pending_batch_and_never_one_staff_already_decided()
+    public async Task Submitted_guest_batches_are_read_only_even_while_pending_and_staff_can_still_decide()
     {
         var session = await OpenAsync("HAI_DEMO_01");
         var otherSession = await OpenAsync("HAI_DEMO_02");
@@ -266,12 +266,14 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
         }
         Assert.Equal("CHO_XAC_NHAN", (await TrackReceiptAsync(client, owner.Token, pending.Id)).Status);
 
-        using var cancelled = await CancelAsync(client, owner.Token, pending.Id);
-        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
-        Assert.Equal(new GuestBatchReceipt(pending.Id, "DA_HUY"), await cancelled.Content.ReadFromJsonAsync<GuestBatchReceipt>());
-        using var again = await CancelAsync(client, owner.Token, pending.Id);
-        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Equal("DA_HUY", (await TrackReceiptAsync(client, owner.Token, pending.Id)).Status);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var denied = await CancelAsync(client, owner.Token, pending.Id);
+            Assert.Equal(HttpStatusCode.Conflict, denied.StatusCode);
+            using var problem = JsonDocument.Parse(await denied.Content.ReadAsStringAsync());
+            Assert.Equal(SalesErrors.BatchGuestReadOnly, problem.RootElement.GetProperty("code").GetString());
+        }
+        Assert.Equal("CHO_XAC_NHAN", (await TrackReceiptAsync(client, owner.Token, pending.Id)).Status);
 
         var confirmed = await SubmitReceiptAsync(client, owner.Token);
         var rejected = await SubmitReceiptAsync(client, owner.Token);
@@ -283,17 +285,18 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
             var orderId = batches.Select(x => x.DonHangId).Distinct().Single();
             Assert.Null((await commands.ConfirmBatchAsync(new(orderId, BatchNumber(batches, confirmed.Id), manager), default)).Error);
             Assert.Null((await commands.RejectBatchAsync(new(orderId, BatchNumber(batches, rejected.Id), manager, "Het mon"), default)).Error);
-            var withdrawnPortions = await sales.Portions.AsNoTracking()
+            var pendingPortions = await sales.Portions.AsNoTracking()
                 .Where(x => x.DotGoiMonId == long.Parse(pending.Id)).ToListAsync();
-            Assert.NotEmpty(withdrawnPortions);
-            Assert.All(withdrawnPortions, portion => Assert.Equal("DA_HUY", portion.TrangThai));
+            Assert.NotEmpty(pendingPortions);
+            Assert.All(pendingPortions, portion => Assert.Equal(PortionStatus.Pending, portion.TrangThai));
+            Assert.Null((await commands.ConfirmBatchAsync(new(orderId, BatchNumber(batches, pending.Id), manager), default)).Error);
         }
         foreach (var (receipt, expected) in new[] { (confirmed, "DA_XAC_NHAN"), (rejected, "DA_TU_CHOI") })
         {
             using var late = await CancelAsync(client, owner.Token, receipt.Id);
             Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
             using var problem = JsonDocument.Parse(await late.Content.ReadAsStringAsync());
-            Assert.Equal("sales.batch.not_pending", problem.RootElement.GetProperty("code").GetString());
+            Assert.Equal(SalesErrors.BatchGuestReadOnly, problem.RootElement.GetProperty("code").GetString());
             Assert.Equal(expected, (await TrackReceiptAsync(client, owner.Token, receipt.Id)).Status);
         }
     }

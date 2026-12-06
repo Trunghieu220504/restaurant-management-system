@@ -85,7 +85,6 @@ export function GuestCheckout({
     const [busy, setBusy] = useState(false);
     const [until, setUntil] = useState(0);
     const [denied, setDenied] = useState(false);
-    const [withdrawing, setWithdrawing] = useState(false);
     const exceedsLimit =
         count > maxGuestBatchPortions ||
         [...guestPortionCounts(lines).values()].some(
@@ -111,8 +110,7 @@ export function GuestCheckout({
     const id = receipt?.id;
     const finished = !!receipt && isFinished(receipt);
     useEffect(() => {
-        // A poll still in flight must not overwrite the result of a cancellation.
-        if (!client || !id || denied || withdrawing || finished) return;
+        if (!client || !id || denied || finished) return;
         const headers = guestHeaders(client);
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
@@ -159,49 +157,7 @@ export function GuestCheckout({
             controller.abort();
             clearTimeout(timer);
         };
-    }, [client, id, denied, withdrawing, finished]);
-    async function withdraw() {
-        if (!client || !id || withdrawing) return;
-        setWithdrawing(true);
-        setMessage("");
-        try {
-            const response = await fetch(
-                endpoint + "/" + encodeURIComponent(id) + "/cancel",
-                {
-                    method: "POST",
-                    credentials: "same-origin",
-                    cache: "no-store",
-                    headers: guestHeaders(client),
-                },
-            );
-            if (response.status === 401 || response.status === 403) {
-                setDenied(true);
-                setMessage(
-                    "Phiên không còn hiệu lực. Hãy xin nhân viên mã mới.",
-                );
-                return;
-            }
-            if (!response.ok) {
-                setMessage(
-                    response.status === 409
-                        ? "Nhân viên đã xử lý đợt này nên không hủy được."
-                        : response.status === 429
-                          ? "Quá nhiều yêu cầu. Vui lòng thử lại sau."
-                          : "Chưa hủy được đợt gọi món. Vui lòng thử lại.",
-                );
-                return;
-            }
-            const data: Receipt = await response.json();
-            if (data.id !== id || typeof data.status !== "string")
-                throw Error();
-            setReceipt(data);
-            setTracking("");
-        } catch {
-            setMessage("Chưa hủy được đợt gọi món. Vui lòng thử lại.");
-        } finally {
-            setWithdrawing(false);
-        }
-    }
+    }, [client, id, denied, finished]);
     async function send() {
         if (
             !client ||
@@ -359,15 +315,6 @@ export function GuestCheckout({
                 </p>
             )}
             {tracking && <p aria-live="polite">{tracking}</p>}
-            {client && !denied && receipt?.status === "CHO_XAC_NHAN" && (
-                <button
-                    className="min-h-11 rounded-lg px-3 text-sm underline disabled:opacity-60"
-                    disabled={withdrawing || busy}
-                    onClick={withdraw}
-                >
-                    {withdrawing ? "Đang hủy…" : "Hủy đợt đang chờ"}
-                </button>
-            )}
         </section>
     );
 }
