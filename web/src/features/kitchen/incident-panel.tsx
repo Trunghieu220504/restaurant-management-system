@@ -5,7 +5,7 @@ import {
 } from "@/components/ui/validated-control";
 
 import { useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -15,17 +15,11 @@ import {
     useOperationCommand,
 } from "@/features/operations/operation-request";
 import type { components } from "@/lib/api/generated";
+import { incidentDecisions, type IncidentDecision } from "./incident-decisions";
 
 type Ticket = components["schemas"]["TicketView"];
 type PendingIncident = components["schemas"]["IncidentView"];
 
-const decisions = [
-    { code: "LAM_LAI", label: "Làm lại món" },
-    { code: "HUY_VAN_THU", label: "Hủy món, giữ nguyên tiền phải thu" },
-    { code: "HUY_GIAM_NGHIA_VU", label: "Hủy món, giảm tiền phải thu" },
-    { code: "reject", label: "Từ chối báo cáo" },
-] as const;
-type Decision = (typeof decisions)[number]["code"];
 const ticketStatuses: Record<string, string> = {
     MOI: "Mới",
     DANG_LAM: "Đang làm",
@@ -33,17 +27,20 @@ const ticketStatuses: Record<string, string> = {
     DA_GIAO: "Đã giao",
 };
 const field = "min-h-11 min-w-0 rounded-md border bg-background px-3 py-2";
+const incidentTicketsKey = ["fulfillment", "incident-tickets"] as const;
 
 export function IncidentPanel({ orderId }: { orderId?: string }) {
     const { can } = usePermissions();
     const { user } = useAuth();
+    const queryClient = useQueryClient();
     const title = useId();
     const approve =
         can("fulfillment.incidents.approve") && user?.roles.includes("Manager");
     const [ticketId, selectTicket] = useState("");
     const [incident, selectIncident] = useState<PendingIncident | null>(null);
-    const [decision, setDecision] = useState<Decision | "">("");
+    const [decision, setDecision] = useState<IncidentDecision | "">("");
     const [reportReason, setReportReason] = useState("");
+    const [reportFormVersion, advanceReportForm] = useState(0);
     const [decisionReason, setDecisionReason] = useState("");
     const [notice, setNotice] = useState("");
     const [reloading, setReloading] = useState(false);
@@ -57,7 +54,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
             ),
     });
     const candidates = useQuery({
-        queryKey: ["fulfillment", "incident-tickets", orderId],
+        queryKey: [...incidentTicketsKey, orderId],
         refetchInterval: 3000,
         queryFn: ({ signal }) =>
             readOperation<Ticket[]>(
@@ -74,11 +71,20 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
             selectIncident(null);
             setDecision("");
             setDecisionReason("");
-        } else {
-            selectTicket("");
-            setReportReason("");
+            await refresh();
+            return;
         }
-        await refresh();
+
+        // Discard any candidate read that started before the report was saved.
+        await queryClient.cancelQueries({ queryKey: incidentTicketsKey });
+        queryClient.setQueriesData<Ticket[]>(
+            { queryKey: incidentTicketsKey },
+            (items) => items?.filter((item) => String(item.id) !== ticketId),
+        );
+        selectTicket("");
+        setReportReason("");
+        advanceReportForm((version) => version + 1);
+        void refresh();
     }, refresh);
     async function reload() {
         command.reset();
@@ -217,11 +223,13 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                             disabled={disabled}
                             value={decision}
                             onChange={(event) =>
-                                setDecision(event.target.value as Decision | "")
+                                setDecision(
+                                    event.target.value as IncidentDecision | "",
+                                )
                             }
                         >
                             <option value="">Chọn quyết định</option>
-                            {decisions.map((item) => (
+                            {incidentDecisions.map((item) => (
                                 <option key={item.code} value={item.code}>
                                     {item.label}
                                 </option>
@@ -272,6 +280,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
             ) : (
                 candidates.data && (
                     <form
+                        key={reportFormVersion}
                         className="grid max-w-md gap-2 border-t pt-3"
                         onSubmit={(event) => {
                             event.preventDefault();

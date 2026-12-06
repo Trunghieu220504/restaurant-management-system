@@ -115,10 +115,12 @@ test("production bundle refreshes after a protected API returns 401", async ({
         route.fulfill({ json: account }),
     );
     await page.route("**/api/salesday/current", (route) => {
-        if (expiredRequests === 0) {
+        const token = route.request().headers().authorization;
+        if (token === "Bearer build-smoke-access-1") {
             expiredRequests++;
             return route.fulfill({ status: 401 });
         }
+        expect(token).toBe("Bearer build-smoke-access-2");
         retriedRequests++;
         return route.fulfill({ json: null });
     });

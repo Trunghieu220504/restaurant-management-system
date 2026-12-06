@@ -27,8 +27,12 @@ If the original line has zero value, use bookkeeping cancellation (`billing.inci
 If waivers/other adjustments leave less obligation than the original line, the full reduction is refused
 with `billing.amount.exceeds_available`; no partial decision is committed.
 
-The incident decision, replacement/cancelled ticket, Billing adjustment and ticket Outbox events commit or
-roll back together. Rejected decisions do not emit ticket changes. Read the pending incident list to refresh it.
+The incident decision, replacement/cancelled ticket, Billing adjustment and Outbox events commit or
+roll back together. Each committed decision, including a rejection, sends `IncidentDecided` over the operations
+hub to connected Staff, Manager and the Kitchen or Bar station that owns the ticket. The push includes the
+incident and ticket IDs, the decision, its reason and the replacement ticket ID when applicable.
+Rejected decisions leave the ticket unchanged. The pending incident list and audit log remain the sources for
+later review when a recipient was disconnected.
 `LOI` tickets are terminal tombstones for station snapshots, like `DA_GIAO` and `DA_HUY`.
 
 No migration is required: existing incident/remake constraints and request storage are used.
