@@ -6619,6 +6619,60 @@
       }
     },
     "/api/public/guest-access/batches": {
+      "get": {
+        "tags": [
+          "Guest orders"
+        ],
+        "operationId": "GuestListBatches",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GuestOrderBatch"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "description": "Returns QR batches for the active table session. Requires a valid Guest credential.",
+        "parameters": [
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
       "post": {
         "tags": [
           "Guest orders"
@@ -11926,6 +11980,57 @@
             "items": {
               "$ref": "#/components/schemas/BatchLine"
             }
+          }
+        }
+      },
+      "GuestOrderBatch": {
+        "required": [
+          "id",
+          "createdAt",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuestOrderItem"
+            }
+          }
+        }
+      },
+      "GuestOrderItem": {
+        "required": [
+          "name",
+          "variant",
+          "status",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

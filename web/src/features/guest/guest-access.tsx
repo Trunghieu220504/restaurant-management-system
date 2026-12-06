@@ -90,7 +90,9 @@ export function useGuestAccess(tableCode: string) {
             client: string;
             grantId: string | null;
         }>(key);
-        const client = saved?.client ?? createRequestKey();
+        const clientKey = "guest-client:" + tableCode;
+        const rememberedClient = browserClient(clientKey);
+        const client = saved?.client ?? rememberedClient ?? createRequestKey();
         let grantId = saved?.grantId ?? null;
         let active = true;
         let revision = 0;
@@ -122,6 +124,11 @@ export function useGuestAccess(tableCode: string) {
                 if (grantId && grantId !== session.grantId) clearGrant();
                 grantId = session.grantId;
                 writeGuestStorage(key, { client, grantId });
+                try {
+                    localStorage.setItem(clientKey, client);
+                } catch {
+                    // The current tab can still use its verified session.
+                }
                 setAccess({
                     client,
                     grantId,
@@ -185,7 +192,8 @@ export function useGuestAccess(tableCode: string) {
                     location.pathname + location.search,
                 );
             if (!code) {
-                if (saved || grantId) await verify(sequence);
+                if (saved || grantId || rememberedClient)
+                    await verify(sequence);
                 else setPending(false);
                 return;
             }
@@ -256,4 +264,12 @@ export function useGuestAccess(tableCode: string) {
     }, [tableCode]);
 
     return { access, message, pending };
+}
+
+function browserClient(key: string) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
 }

@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Restaurant.Api.Configuration;
+using Restaurant.Api.Modules;
 using Restaurant.Modules.Catalog.Application;
 using Restaurant.Modules.Identity.Infrastructure.Persistence;
 using Restaurant.Modules.Billing.Application;
@@ -114,6 +115,16 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
         using var sameTableOtherGuest = await TrackAsync(client, sameSession.Token, receipt.Id);
         Assert.Equal(HttpStatusCode.NotFound, sameTableOtherGuest.StatusCode);
 
+        using var sharedHistory = await ReadHistoryAsync(client, sameSession.Token);
+        Assert.Equal(HttpStatusCode.OK, sharedHistory.StatusCode);
+        var savedBatch = Assert.Single((await sharedHistory.Content.ReadFromJsonAsync<GuestOrderBatch[]>())!);
+        Assert.Equal(receipt.Id, savedBatch.Id);
+        Assert.Equal("CHO_XAC_NHAN", Assert.Single(savedBatch.Items).Status);
+        using var isolatedHistory = await ReadHistoryAsync(client, otherSession.Token);
+        Assert.Empty((await isolatedHistory.Content.ReadFromJsonAsync<GuestOrderBatch[]>())!);
+        using var anonymousHistory = await ReadHistoryAsync(client, null);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousHistory.StatusCode);
+
         await using var scope = Services.CreateAsyncScope();
         var provider = scope.ServiceProvider;
         var sales = provider.GetRequiredService<SalesDbContext>();
@@ -180,6 +191,10 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
         {
             var actual = (await TrackReceiptAsync(client, guest.Token, receipt.Id)).Progress;
             Assert.Equal(new GuestBatchProgress(expected, 1, served, 0), actual);
+            using var history = await ReadHistoryAsync(client, guest.Token);
+            var historyBatch = Assert.Single((await history.Content.ReadFromJsonAsync<GuestOrderBatch[]>())!);
+            var historyStatus = expected == "DA_HOAN_TAT" ? "DA_PHUC_VU" : expected;
+            Assert.Equal(historyStatus, Assert.Single(historyBatch.Items).Status);
         }
         await AssertProgress("CHO_CHE_BIEN");
         Assert.True(ticket.Start(manager, now).Succeeded);
@@ -390,6 +405,13 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
     private static async Task<HttpResponseMessage> CancelAsync(HttpClient client, string? token, string id)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, GuestApi + "/batches/" + id + "/cancel");
+        if (token is not null) request.Headers.Authorization = new("Guest", token);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> ReadHistoryAsync(HttpClient client, string? token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, GuestApi + "/batches");
         if (token is not null) request.Headers.Authorization = new("Guest", token);
         return await client.SendAsync(request);
     }

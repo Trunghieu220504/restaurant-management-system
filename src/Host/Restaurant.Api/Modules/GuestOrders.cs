@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using System.Globalization;
 using Restaurant.Modules.Fulfillment.Domain;
 using Restaurant.Modules.Fulfillment.Infrastructure.Persistence;
 using Restaurant.Modules.Sales.Application;
@@ -33,6 +34,9 @@ internal sealed class GuestOrderSessions(IGuestGrants grants, SalesDbContext sal
             sales.Database.CurrentTransaction!.GetDbTransaction(), ct);
 }
 
+public sealed record GuestOrderItem(string Name, string Variant, string Status, int Quantity);
+public sealed record GuestOrderBatch(string Id, DateTime CreatedAt, IReadOnlyList<GuestOrderItem> Items);
+
 internal static class GuestOrders
 {
     private const string Batches = "/api/public/guest-access/batches";
@@ -41,6 +45,42 @@ internal static class GuestOrders
     public static void MapGuestOrders(this IEndpointRouteBuilder endpoints)
     {
         var batches = endpoints.MapGroup(Batches).AllowAnonymous().WithTags("Guest orders");
+        batches.MapGet("", async (HttpContext http, [FromServices] IGuestOrderSessions sessions,
+            [FromServices] SalesDbContext sales, [FromServices] FulfillmentDbContext fulfillment, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            if (GuestBrowserAccess.Token(http.Request) is not { } token) return Problem("qr.token.missing", 401);
+            var access = await sessions.FindAsync(token, ct);
+            if (access.Value is not { } session) return Problem(access.Error!, 401);
+
+            var portions = await (from batch in sales.Batches.AsNoTracking()
+                                  join order in sales.Orders on batch.DonHangId equals order.Id
+                                  join portion in sales.Portions on batch.Id equals portion.DotGoiMonId
+                                  where order.PhienSuDungId == session.SessionId && order.NgayBanId == session.BusinessDayId &&
+                                      batch.Nguon == BatchSource.Guest
+                                  orderby batch.Id descending, portion.Id
+                                  select new
+                                  {
+                                      BatchId = batch.Id, batch.TaoLuc, BatchStatus = batch.TrangThai,
+                                      PortionId = portion.Id, PortionStatus = portion.TrangThai,
+                                      portion.TenMonChot, portion.TenBienTheChot
+                                  }).ToArrayAsync(ct);
+            var activeIds = portions.Where(p => p.BatchStatus == BatchStatus.Confirmed &&
+                p.PortionStatus != PortionStatus.Cancelled).Select(p => p.PortionId).ToArray();
+            var tickets = await ReadLatestStatusesAsync(activeIds, fulfillment, ct);
+            var history = portions.GroupBy(p => new { p.BatchId, p.TaoLuc }).Select(batch =>
+                new GuestOrderBatch(batch.Key.BatchId.ToString(CultureInfo.InvariantCulture),
+                    DateTime.SpecifyKind(batch.Key.TaoLuc, DateTimeKind.Utc),
+                    batch.GroupBy(p => new
+                    {
+                        p.TenMonChot, p.TenBienTheChot,
+                        Status = GuestItemStatus(p.BatchStatus, p.PortionStatus, tickets.GetValueOrDefault(p.PortionId))
+                    }).Select(line => new GuestOrderItem(line.Key.TenMonChot, line.Key.TenBienTheChot,
+                        line.Key.Status, line.Count())).ToArray())).ToArray();
+            return Results.Ok(history);
+        }).RequireRateLimiting("qr-read").WithName("GuestListBatches").Produces<GuestOrderBatch[]>()
+            .ProducesProblem(401).ProducesProblem(429);
+
         batches.MapPost("", async (GuestBatchRequest body, HttpContext http, [FromServices] GuestOrderService service,
             [FromHeader(Name = "Idempotency-Key")] string? requestKey, CancellationToken ct) =>
         {
@@ -107,10 +147,7 @@ internal static class GuestOrders
         var portions = await sales.Portions.AsNoTracking().Where(portion => portion.DotGoiMonId == batchId)
             .Select(portion => new { portion.Id, portion.TrangThai }).ToArrayAsync(ct);
         var activeIds = portions.Where(portion => portion.TrangThai != PortionStatus.Cancelled).Select(portion => portion.Id).ToArray();
-        var latest = await fulfillment.Tickets.AsNoTracking()
-            .Where(ticket => activeIds.Contains(ticket.ChiTietDonId) &&
-                !fulfillment.Tickets.Any(newer => newer.ChiTietDonId == ticket.ChiTietDonId && newer.Lan > ticket.Lan))
-            .ToDictionaryAsync(ticket => ticket.ChiTietDonId, ticket => ticket.TrangThai, ct);
+        var latest = await ReadLatestStatusesAsync(activeIds, fulfillment, ct);
         var statuses = activeIds.Select(id => latest.GetValueOrDefault(id)).ToArray();
         var served = statuses.Count(status => status == TicketStatus.Served);
         var cancelled = portions.Length - activeIds.Length + statuses.Count(status => status == TicketStatus.Cancelled);
@@ -127,6 +164,25 @@ internal static class GuestOrders
             _ => BatchStatus.Confirmed
         };
         return new(status, portions.Length, served, cancelled);
+    }
+
+    private static Task<Dictionary<long, string>> ReadLatestStatusesAsync(long[] portionIds,
+        FulfillmentDbContext fulfillment, CancellationToken ct) =>
+        fulfillment.Tickets.AsNoTracking()
+            .Where(ticket => portionIds.Contains(ticket.ChiTietDonId) &&
+                !fulfillment.Tickets.Any(newer => newer.ChiTietDonId == ticket.ChiTietDonId && newer.Lan > ticket.Lan))
+            .ToDictionaryAsync(ticket => ticket.ChiTietDonId, ticket => ticket.TrangThai, ct);
+
+    private static string GuestItemStatus(string batchStatus, string portionStatus, string? ticketStatus)
+    {
+        if (batchStatus != BatchStatus.Confirmed) return batchStatus;
+        if (portionStatus == PortionStatus.Cancelled) return BatchStatus.Cancelled;
+        return ticketStatus switch
+        {
+            TicketStatus.Served => "DA_PHUC_VU",
+            TicketStatus.InProgress or TicketStatus.Ready or TicketStatus.Cancelled => ticketStatus,
+            _ => "CHO_CHE_BIEN"
+        };
     }
 
     private static IResult Problem(string code, int status, IReadOnlyList<LineError>? lineErrors = null) =>

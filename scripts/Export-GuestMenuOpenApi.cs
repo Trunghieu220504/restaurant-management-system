@@ -36,7 +36,7 @@ committed["paths"]!["/api/public/guest-access/session"] = session;
 foreach (var path in new[] { "/api/public/guest-access/batches", "/api/public/guest-access/batches/{id}",
     "/api/public/guest-access/batches/{id}/cancel" })
     committed["paths"]![path] = actual["paths"]![path]!.DeepClone();
-foreach (var name in new[] { "GuestSession", "GuestBatchRequest", "GuestBatchReceipt", "BatchLine" })
+foreach (var name in new[] { "GuestSession", "GuestBatchRequest", "GuestBatchReceipt", "GuestOrderBatch", "GuestOrderItem", "BatchLine" })
     committed["components"]!["schemas"]![name] = actual["components"]!["schemas"]![name]!.DeepClone();
 var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 await File.WriteAllTextAsync(output, committed.ToJsonString(options).Replace("\r\n", "\n") + "\n", new UTF8Encoding(false));

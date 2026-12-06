@@ -3213,7 +3213,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** @description Returns QR batches for the active table session. Requires a valid Guest credential. */
+        get: operations["GuestListBatches"];
         put?: never;
         post: operations["GuestSubmitBatch"];
         delete?: never;
@@ -4523,6 +4524,19 @@ export interface components {
         };
         GuestBatchRequest: {
             lines: null | components["schemas"]["BatchLine"][];
+        };
+        GuestOrderBatch: {
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            items: components["schemas"]["GuestOrderItem"][];
+        };
+        GuestOrderItem: {
+            name: string;
+            variant: string;
+            status: string;
+            /** Format: int32 */
+            quantity: number | string;
         };
         GuestBatchReceipt: {
             id: string;
@@ -8716,6 +8730,47 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GuestListBatches: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestOrderBatch"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
