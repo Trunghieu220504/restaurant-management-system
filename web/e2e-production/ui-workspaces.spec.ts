@@ -906,6 +906,55 @@ test("bar only starts one ticket after acknowledgement and has no finance contro
     ).toHaveCount(0);
 });
 
+test("bar can preview and mute sound and refresh incident reports", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Bar"],
+        permissions: [
+            "fulfillment.bar.process",
+            "fulfillment.incidents.report",
+        ],
+    });
+    await readFixtures(page);
+    await realtime(page);
+    await page.addInitScript(() => {
+        const start = OscillatorNode.prototype.start;
+        OscillatorNode.prototype.start = function () {
+            localStorage.setItem("test-sound-played", "yes");
+            start.call(this);
+        };
+    });
+    let failRefresh = false;
+    await page.route("**/api/fulfillment/incident-tickets**", (route) =>
+        route.fulfill({ json: [] }),
+    );
+    await page.route("**/api/fulfillment/incidents", (route) =>
+        route.fulfill({ status: failRefresh ? 503 : 200, json: [] }),
+    );
+    await page.goto("/kitchen");
+    await page.getByRole("button", { name: "Bật âm thanh" }).click();
+    await expect(page.getByText("Đã bật âm thanh thông báo.")).toBeVisible();
+    expect(
+        await page.evaluate(() => localStorage.getItem("test-sound-played")),
+    ).toBe("yes");
+    await page.getByRole("button", { name: "Tắt âm thanh" }).click();
+    await expect(page.getByText("Đã tắt âm thanh thông báo.")).toBeVisible();
+    await page.getByRole("button", { name: "Báo sự cố món" }).click();
+    const dialog = page.getByRole("dialog");
+    const reload = dialog.getByRole("button", { name: "Tải lại", exact: true });
+    await expect(dialog.getByText("Chưa có sự cố chờ duyệt.")).toBeVisible();
+    failRefresh = true;
+    await reload.click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    failRefresh = false;
+    await reload.click();
+    await expect(
+        dialog.getByText("Đã cập nhật danh sách phiếu và sự cố."),
+    ).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
 test("manager overview handles checklist errors without inventing zeros", async ({
     page,
 }) => {

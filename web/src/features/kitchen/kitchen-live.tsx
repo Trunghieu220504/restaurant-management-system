@@ -73,6 +73,11 @@ export function KitchenLive({
         blocked: false,
         unlocked: false,
     });
+    const [enablingSound, setEnablingSound] = useState(false);
+    const [soundNotice, setSoundNotice] = useState("");
+    const soundEnabled =
+        soundState.unlocked && !soundState.muted && !soundState.blocked;
+    const soundAction = soundEnabled ? "Tắt âm thanh" : "Bật âm thanh";
     const sound = useRef<NotificationSound | null>(null);
     const appliedVersions = useRef(new Map<string, bigint>());
     const api = useMemo(() => createFulfillmentApi(), []);
@@ -88,6 +93,28 @@ export function KitchenLive({
             void player.dispose();
         };
     }, []);
+    async function toggleSound() {
+        const player = sound.current;
+        if (!player || enablingSound) return;
+        const { muted, blocked, unlocked } = player.current;
+        if (unlocked && !muted && !blocked) {
+            player.toggleMute();
+            setSoundNotice("Đã tắt âm thanh thông báo.");
+            return;
+        }
+        setEnablingSound(true);
+        setSoundNotice("");
+        try {
+            await player.unlock();
+            if (sound.current !== player || player.current.blocked) return;
+            if (player.current.muted) player.toggleMute();
+            await player.notify();
+            if (sound.current === player && !player.current.blocked)
+                setSoundNotice("Đã bật âm thanh thông báo.");
+        } finally {
+            if (sound.current === player) setEnablingSound(false);
+        }
+    }
     useEffect(() => {
         let active = true;
         const stations = stationKey.split(",").filter(Boolean);
@@ -373,13 +400,15 @@ export function KitchenLive({
                     <h2 className="text-xl font-semibold">
                         {servingOnly ? "Món chờ giao" : stationTitle}
                     </h2>
-                    <p role="status">
-                        {connection === "live"
-                            ? "Đã kết nối thời gian thực"
-                            : connection === "syncing"
-                              ? "Đang đồng bộ…"
-                              : "Đang kết nối lại…"}
-                    </p>
+                    {(stationKey !== "BAR" || connection !== "live") && (
+                        <p role="status">
+                            {connection === "live"
+                                ? "Đã kết nối thời gian thực"
+                                : connection === "syncing"
+                                  ? "Đang đồng bộ…"
+                                  : "Đang kết nối lại…"}
+                        </p>
+                    )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button
@@ -397,22 +426,16 @@ export function KitchenLive({
                     <Button
                         variant="outline"
                         size="icon"
-                        aria-label="Bật âm thanh"
-                        title="Bật âm thanh"
-                        onClick={() => void sound.current?.unlock()}
+                        disabled={enablingSound}
+                        aria-label={soundAction}
+                        title={soundAction}
+                        onClick={() => void toggleSound()}
                     >
-                        <Volume2 aria-hidden="true" size={18} />
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        aria-label={
-                            soundState.muted ? "Bỏ tắt tiếng" : "Tắt tiếng"
-                        }
-                        title={soundState.muted ? "Bỏ tắt tiếng" : "Tắt tiếng"}
-                        onClick={() => sound.current?.toggleMute()}
-                    >
-                        <VolumeX aria-hidden="true" size={18} />
+                        {soundEnabled ? (
+                            <Volume2 aria-hidden="true" size={18} />
+                        ) : (
+                            <VolumeX aria-hidden="true" size={18} />
+                        )}
                     </Button>
                 </div>
             </header>
@@ -420,6 +443,9 @@ export function KitchenLive({
                 <p role="status" className="rounded bg-emerald-50 p-3">
                     {notice}
                 </p>
+            )}
+            {soundNotice && !soundState.blocked && (
+                <p role="status">{soundNotice}</p>
             )}
             {soundState.blocked && (
                 <p role="alert" className="rounded bg-amber-50 p-3">
