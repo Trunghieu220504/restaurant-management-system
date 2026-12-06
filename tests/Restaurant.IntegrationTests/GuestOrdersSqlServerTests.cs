@@ -374,11 +374,35 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
         return await scope.ServiceProvider.GetRequiredService<ISeatingSessions>().CloseAsync(session, manager, Guid.NewGuid(), default);
     }
 
-    private async Task<HttpResponseMessage> SubmitAsync(HttpClient client, string? token, Guid key)
+    [SqlServerFact]
+    public async Task Guest_batch_limits_count_portions_across_variants()
+    {
+        var session = await OpenAsync("HAI_DEMO_01");
+        var guest = await GuestAsync(session);
+        using var client = factory!.CreateClient();
+        var tooManyOfOne = Enumerable.Repeat(line, 10)
+            .Append(line with { VariantId = Guid.NewGuid() }).ToArray();
+        using var rejectedItem = await SubmitAsync(client, guest.Token, Guid.NewGuid(), tooManyOfOne);
+        Assert.Equal(HttpStatusCode.BadRequest, rejectedItem.StatusCode);
+        Assert.Equal(SalesErrors.GuestItemLimit,
+            (await rejectedItem.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        var tooManyInBatch = Enumerable.Range(0, 31)
+            .Select(_ => line with { MenuItemId = Guid.NewGuid() }).ToArray();
+        using var rejectedBatch = await SubmitAsync(client, guest.Token, Guid.NewGuid(), tooManyInBatch);
+        Assert.Equal(HttpStatusCode.BadRequest, rejectedBatch.StatusCode);
+        Assert.Equal(SalesErrors.GuestBatchLimit,
+            (await rejectedBatch.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        using var accepted = await SubmitAsync(client, guest.Token, Guid.NewGuid(), Enumerable.Repeat(line, 10).ToArray());
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+    }
+
+    private async Task<HttpResponseMessage> SubmitAsync(HttpClient client, string? token, Guid key, BatchLine[]? lines = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, GuestApi + "/batches")
         {
-            Content = JsonContent.Create(new { lines = new[] { line } })
+            Content = JsonContent.Create(new { lines = lines ?? [line] })
         };
         request.Headers.Add("Idempotency-Key", key.ToString());
         if (token is not null) request.Headers.Authorization = new("Guest", token);

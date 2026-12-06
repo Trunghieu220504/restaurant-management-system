@@ -24,13 +24,20 @@ public interface IGuestOrderSessions
 public sealed class GuestOrderService(IOrderStore store, ISalesDayGate days, IGuestOrderSessions sessions,
     IMenuPricing menu, TimeProvider clock)
 {
+    private const int MaxPortionsPerBatch = 30;
+    private const int MaxPortionsPerItem = 10;
+    private const int PreviousMaxPortionsPerBatch = 50;
+
     public async Task<ServiceResult<GuestBatchReceipt>> SubmitAsync(string token, Guid key,
         IReadOnlyList<BatchLine>? lines, CancellationToken ct)
     {
         var access = await sessions.FindAsync(token, ct);
         if (access.Value is not { } session) return ServiceResult<GuestBatchReceipt>.Fail(access.Error!);
-        if (key == Guid.Empty || lines is not { Count: > 0 and <= 50 } ||
-            lines.Any(line => line is null || line.OptionIds is { Count: > 20 }))
+        if (key == Guid.Empty || lines is not { Count: > 0 })
+            return ServiceResult<GuestBatchReceipt>.Fail(SalesErrors.InputInvalid);
+        if (lines.Count > PreviousMaxPortionsPerBatch)
+            return ServiceResult<GuestBatchReceipt>.Fail(SalesErrors.GuestBatchLimit);
+        if (lines.Any(line => line is null || line.OptionIds is { Count: > 20 }))
             return ServiceResult<GuestBatchReceipt>.Fail(SalesErrors.InputInvalid);
 
         await using var tx = await store.BeginAsync(ct);
@@ -41,8 +48,13 @@ public sealed class GuestOrderService(IOrderStore store, ISalesDayGate days, IGu
         var error = await sessions.LockAsync(token, session, ct);
         if (error is not null) return ServiceResult<GuestBatchReceipt>.Fail(error);
         var scopedKey = ScopeKey(session.GrantId, key);
+        // Previously accepted batches may still be retried after the limit changes.
         if (await tx.FindGuestBatchAsync(session, scopedKey, ct) is { } earlier)
             return ServiceResult<GuestBatchReceipt>.Ok(earlier, replayed: true);
+        if (lines.Count > MaxPortionsPerBatch)
+            return ServiceResult<GuestBatchReceipt>.Fail(SalesErrors.GuestBatchLimit);
+        if (lines.GroupBy(line => line.MenuItemId).Any(item => item.Count() > MaxPortionsPerItem))
+            return ServiceResult<GuestBatchReceipt>.Fail(SalesErrors.GuestItemLimit);
 
         var existing = await tx.FindOpenOrderIdBySessionAsync(session.SessionId, ct);
         DonHang order;
