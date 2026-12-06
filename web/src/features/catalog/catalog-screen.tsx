@@ -89,10 +89,18 @@ export function CatalogScreen() {
         if (context.kind === "item" && result.id) setSelected(result.id);
         if (context.kind === "optionGroup" && result.id)
             setOptionSelected(result.id);
+        const archived =
+            context.kind === "archiveGroup" ||
+            context.kind === "archiveOptionGroup" ||
+            context.kind === "archiveOption";
         setNotice("Đã lưu. Đang tải lại…");
         try {
             setMenu(await catalogApi.load());
-            setNotice("Đã lưu và đọc lại thực đơn từ máy chủ.");
+            setNotice(
+                archived
+                    ? `Đã xóa ${context.existing.name} khỏi thực đơn bán hàng.`
+                    : "Đã lưu và đọc lại thực đơn từ máy chủ.",
+            );
         } catch (e) {
             setError(describeCatalogError(e));
             setNotice("Đã lưu; tải lại để xem dữ liệu mới nhất.");
@@ -185,6 +193,14 @@ export function CatalogScreen() {
                                             { kind: "group", existing: g },
                                             `Sửa nhóm ${g.name}`,
                                         )}
+                                        {g.active &&
+                                            edit(
+                                                {
+                                                    kind: "archiveGroup",
+                                                    existing: g,
+                                                },
+                                                `Xóa nhóm món ${g.name}`,
+                                            )}
                                     </article>
                                 ))}
                             </div>
@@ -379,6 +395,10 @@ export function CatalogScreen() {
                                                 ? "Topping"
                                                 : "Tùy chọn"}{" "}
                                             · {g.options.length} lựa chọn
+                                            {" · "}
+                                            {g.active
+                                                ? "Đang sử dụng"
+                                                : "Ngừng sử dụng"}
                                         </p>
                                         <button
                                             className={styles.secondary}
@@ -395,6 +415,14 @@ export function CatalogScreen() {
                                             },
                                             `Sửa nhóm ${g.name}`,
                                         )}
+                                        {g.active &&
+                                            edit(
+                                                {
+                                                    kind: "archiveOptionGroup",
+                                                    existing: g,
+                                                },
+                                                `Xóa nhóm tùy chọn ${g.name}`,
+                                            )}
                                     </article>
                                 ))}
                             </div>
@@ -402,10 +430,14 @@ export function CatalogScreen() {
                                 <article className={styles.detail}>
                                     <div className={styles.toolbar}>
                                         <h2>{og.name}</h2>
-                                        {edit(
-                                            { kind: "option", groupId: og.id },
-                                            "Thêm lựa chọn",
-                                        )}
+                                        {og.active &&
+                                            edit(
+                                                {
+                                                    kind: "option",
+                                                    groupId: og.id,
+                                                },
+                                                "Thêm lựa chọn",
+                                            )}
                                     </div>
                                     {og.options.map((o) => (
                                         <div className={styles.row} key={o.id}>
@@ -424,6 +456,14 @@ export function CatalogScreen() {
                                                 },
                                                 `Sửa lựa chọn ${o.name}`,
                                             )}
+                                            {o.active &&
+                                                edit(
+                                                    {
+                                                        kind: "archiveOption",
+                                                        existing: o,
+                                                    },
+                                                    `Xóa lựa chọn ${o.name}`,
+                                                )}
                                         </div>
                                     ))}
                                 </article>

@@ -8,11 +8,14 @@ namespace Restaurant.Modules.Billing.Infrastructure;
 public static class InvoiceSettlement
 {
     public static async Task<MoneyResult> VoidUnpaidAsync(BillingDbContext db, long orderId, Guid day, Guid actor,
-        Guid key, DateTime now, CancellationToken ct)
+        Guid key, DateTime now, string? reason, CancellationToken ct)
     {
         if (db.Database.CurrentTransaction is null) throw new InvalidOperationException("Invoice void requires a transaction.");
         await BillingStore.LockAsync(db, $"billing:key:{key:N}", ct);
-        var fingerprint = BillingStore.Fingerprint(new { op = "invoice.void", orderId, day, actor });
+        // Requests from older clients keep their original fingerprint.
+        var fingerprint = reason is null
+            ? BillingStore.Fingerprint(new { op = "invoice.void", orderId, day, actor })
+            : BillingStore.Fingerprint(new { op = "invoice.void", orderId, day, actor, reason });
         var request = await db.Set<BillingRequest>().AsNoTracking().SingleOrDefaultAsync(x => x.Key == key, ct);
         if (request is not null)
             return request.Fingerprint == fingerprint
@@ -35,7 +38,7 @@ public static class InvoiceSettlement
                 HoaDonId = invoice.Id,
                 NgayBanId = day,
                 SoTien = -bill.Obligation,
-                LyDo = "Hủy hóa đơn chưa thu tiền",
+                LyDo = reason ?? "Hủy hóa đơn chưa thu tiền",
                 NguoiDuyetId = actor,
                 KhoaYeuCau = key,
                 TaoLuc = now

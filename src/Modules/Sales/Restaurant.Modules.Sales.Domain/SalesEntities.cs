@@ -29,6 +29,9 @@ public sealed partial class DonHang
     public long? PhienSuDungId { get; private set; }
     public string? NhanBanLucTao { get; private set; }
     public string? TenKhach { get; private set; }
+    public string? SoDienThoaiKhach { get; private set; }
+    public string? GhiChu { get; private set; }
+    public string? DauVanTayTao { get; private set; }
     public string TrangThai { get; private set; } = OrderStatus.Open;
     public DateTime? DongLuc { get; private set; }
     public DateTime TaoLuc { get; private set; }
@@ -46,12 +49,18 @@ public sealed partial class DonHang
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")]
     private static partial Regex CodePattern();
 
+    [GeneratedRegex(@"\A\+?[0-9]{7,15}\z")]
+    private static partial Regex PhonePattern();
+
     public static SalesResult<DonHang> Create(
         string? code, string? type, Guid businessDayId, long? sessionId, string? tableLabel,
-        string? customerName, Guid? createdBy, DateTime now)
+        string? customerName, Guid? createdBy, DateTime now, string? customerPhone = null, string? note = null,
+        string? creationFingerprint = null)
     {
         if (code is null || !CodePattern().IsMatch(code) || businessDayId == Guid.Empty || createdBy == Guid.Empty ||
-            !Text.Optional(tableLabel, 150, out var label) || !Text.Optional(customerName, 150, out var customer))
+            !Text.Optional(tableLabel, 150, out var label) || !Text.Optional(customerName, 150, out var customer) ||
+            !Text.Optional(customerPhone, 16, out var phone) || (phone is not null && !PhonePattern().IsMatch(phone)) ||
+            !Text.Optional(note, 500, out var cleanNote))
             return SalesResult<DonHang>.Fail(SalesErrors.InputInvalid);
         if (type == OrderTypes.DineIn)
         {
@@ -76,6 +85,9 @@ public sealed partial class DonHang
             PhienSuDungId = sessionId,
             NhanBanLucTao = label,
             TenKhach = customer,
+            SoDienThoaiKhach = phone,
+            GhiChu = cleanNote,
+            DauVanTayTao = creationFingerprint,
             TrangThai = OrderStatus.Open,
             TaoLuc = now,
             NguoiTaoId = createdBy

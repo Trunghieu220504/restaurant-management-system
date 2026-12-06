@@ -61,9 +61,13 @@ internal static class GuestOrders
                                   orderby batch.Id descending, portion.Id
                                   select new
                                   {
-                                      BatchId = batch.Id, batch.TaoLuc, BatchStatus = batch.TrangThai,
-                                      PortionId = portion.Id, PortionStatus = portion.TrangThai,
-                                      portion.TenMonChot, portion.TenBienTheChot
+                                      BatchId = batch.Id,
+                                      batch.TaoLuc,
+                                      BatchStatus = batch.TrangThai,
+                                      PortionId = portion.Id,
+                                      PortionStatus = portion.TrangThai,
+                                      portion.TenMonChot,
+                                      portion.TenBienTheChot
                                   }).ToArrayAsync(ct);
             var activeIds = portions.Where(p => p.BatchStatus == BatchStatus.Confirmed &&
                 p.PortionStatus != PortionStatus.Cancelled).Select(p => p.PortionId).ToArray();
@@ -73,7 +77,8 @@ internal static class GuestOrders
                     DateTime.SpecifyKind(batch.Key.TaoLuc, DateTimeKind.Utc),
                     batch.GroupBy(p => new
                     {
-                        p.TenMonChot, p.TenBienTheChot,
+                        p.TenMonChot,
+                        p.TenBienTheChot,
                         Status = GuestItemStatus(p.BatchStatus, p.PortionStatus, tickets.GetValueOrDefault(p.PortionId))
                     }).Select(line => new GuestOrderItem(line.Key.TenMonChot, line.Key.TenBienTheChot,
                         line.Key.Status, line.Count())).ToArray())).ToArray();

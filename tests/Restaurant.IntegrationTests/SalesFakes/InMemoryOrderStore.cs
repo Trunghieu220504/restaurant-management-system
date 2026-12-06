@@ -86,6 +86,10 @@ public sealed class InMemoryOrderStore : IOrderStore
         public Task<string> NextOrderCodeAsync(CancellationToken ct) =>
             Task.FromResult($"DH-{++store.lastCode:D4}");
 
+        public Task<DonHang?> FindByInitialBatchKeyAsync(Guid key, CancellationToken ct) =>
+            Task.FromResult(store.committed.Values.SingleOrDefault(x => x.DauVanTayTao != null &&
+                x.Dots.Any(batch => batch.SoDot == 1 && batch.KhoaYeuCau == key)));
+
         public Task<GuestBatchReceipt?> FindGuestBatchAsync(GuestSalesSession session, Guid requestKey, CancellationToken ct) =>
             Task.FromResult(store.committed.Values.Where(x => x.PhienSuDungId == session.SessionId)
                 .SelectMany(x => x.Dots)

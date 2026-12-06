@@ -96,6 +96,7 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
             orderId: number | string,
             businessDayId: string,
             key: string,
+            reason: string,
         ) {
             return json<Schema["MoneyResult"]>(
                 request,
@@ -103,7 +104,7 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
                 {
                     method: "POST",
                     headers: commandHeaders(key),
-                    body: JSON.stringify({ businessDayId }),
+                    body: JSON.stringify({ businessDayId, reason }),
                 },
             );
         },
