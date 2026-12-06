@@ -56,6 +56,7 @@ test("two browsers see a transferred session, availability and portion changes w
                 permissions: [
                     "seating.sessions.manage",
                     "sales.orders.manage",
+                    "sales.batches.confirm",
                     "catalog.availability.manage",
                 ],
             });
@@ -212,7 +213,7 @@ test("two browsers see a transferred session, availability and portion changes w
         await withinBudget("restock", async () => {
             await expect(dish).toBeEnabled({ timeout: 2000 });
         });
-        await page.goto("/orders");
+        await page.goto("/orders?view=work");
         await Promise.all(
             [page, other].map((p) =>
                 p

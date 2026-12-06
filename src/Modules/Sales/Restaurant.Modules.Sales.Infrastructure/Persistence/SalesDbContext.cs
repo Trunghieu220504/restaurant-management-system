@@ -39,7 +39,11 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options)
         order.Property(x => x.TrangThai).HasMaxLength(32).IsUnicode(false).IsRequired();
         order.Property(x => x.Version).IsRowVersion();
         order.Property(x => x.SoLanCapNhat).HasDefaultValue(0);
+        order.Property(x => x.SoDienThoaiKhach).HasMaxLength(16).IsUnicode(false);
+        order.Property(x => x.GhiChu).HasMaxLength(500);
+        order.Property(x => x.DauVanTayTao).HasMaxLength(64).IsUnicode(false);
         order.HasIndex(x => x.MaDon).IsUnique();
+        order.HasIndex(x => new { x.TaoLuc, x.Id });
         // D-10: at most one open order per session. Takeaway orders have no session, so NULL must not collide.
         order.HasIndex(x => x.PhienSuDungId).IsUnique().HasDatabaseName("UX_DonHang_PhienMo")
             .HasFilter("[TrangThai] = 'MO' AND [PhienSuDungId] IS NOT NULL");

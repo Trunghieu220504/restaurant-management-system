@@ -10,15 +10,19 @@ using Restaurant.Modules.Fulfillment.Infrastructure.Persistence;
 using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Infrastructure.Persistence;
 using Restaurant.Modules.SalesDay.Contracts;
+using Restaurant.Shared.Contracts;
 
 namespace Restaurant.Api.Modules;
 
-internal sealed class OrderInvoiceVoiding(SalesDbContext sales, BillingDbContext billing, ISalesDayGate days, IBillingAudit audit)
+internal sealed class OrderInvoiceVoiding(SalesDbContext sales, BillingDbContext billing, ISalesDayGate days,
+    IBillingAudit audit, IBusinessAudit orderAudit)
     : IVoidUnpaidInvoice
 {
-    public async Task<MoneyResult> VoidAsync(long orderId, Guid day, Guid actor, Guid key, CancellationToken ct)
+    public async Task<MoneyResult> VoidAsync(long orderId, Guid day, Guid actor, Guid key, string? reason, CancellationToken ct)
     {
-        if (orderId <= 0 || day == Guid.Empty || actor == Guid.Empty || key == Guid.Empty)
+        reason = reason?.Trim();
+        if (orderId <= 0 || day == Guid.Empty || actor == Guid.Empty || key == Guid.Empty ||
+            reason is { Length: 0 or > 400 } || reason?.Any(char.IsControl) == true)
             return new(null, "billing.input.invalid");
         await using var transaction = await sales.Database.BeginTransactionAsync(ct);
         try
@@ -35,7 +39,7 @@ internal sealed class OrderInvoiceVoiding(SalesDbContext sales, BillingDbContext
             await using var billingTransaction = await billing.Database.UseTransactionAsync(dbTransaction, ct);
             var now = DateTime.UtcNow;
             if (order.TrangThai == OrderStatus.Cancelled)
-                return await InvoiceSettlement.VoidUnpaidAsync(billing, orderId, day, actor, key, now, ct) is { Replayed: true } replay
+                return await InvoiceSettlement.VoidUnpaidAsync(billing, orderId, day, actor, key, now, reason, ct) is { Replayed: true } replay
                     ? replay : new(null, "sales.order.not_open");
             if (order.TrangThai != OrderStatus.Open) return new(null, "sales.order.not_open");
 
@@ -53,7 +57,7 @@ internal sealed class OrderInvoiceVoiding(SalesDbContext sales, BillingDbContext
                 await kitchen.Incidents.AnyAsync(incident => ticketIds.Contains(incident.PhieuCheBienId) && incident.TrangThai == IncidentStatus.Pending, ct))
                 return new(null, "billing.invoice.preparation_started");
 
-            var voided = await InvoiceSettlement.VoidUnpaidAsync(billing, orderId, day, actor, key, now, ct);
+            var voided = await InvoiceSettlement.VoidUnpaidAsync(billing, orderId, day, actor, key, now, reason, ct);
             if (voided.Error is not null) return voided;
 
             foreach (var row in confirmed.Where(row => row.Portion.TrangThai != PortionStatus.Cancelled))
@@ -74,7 +78,11 @@ internal sealed class OrderInvoiceVoiding(SalesDbContext sales, BillingDbContext
             await kitchen.SaveChangesAsync(ct);
             foreach (var ticket in pending) TicketEvents.Stage(kitchen, ticket, now);
             await kitchen.SaveChangesAsync(ct);
-            await audit.AppendAsync("billing.invoice.voided", "HoaDon", voided.ResourceId!.Value, actor, day, null, ct);
+            var auditReason = reason ?? "Hủy hóa đơn chưa thu tiền";
+            await audit.AppendAsync("billing.invoice.voided", "HoaDon", voided.ResourceId!.Value, actor, day, auditReason, ct);
+            await orderAudit.AppendAsync(new("Sales", "sales.order.cancelled", "DonHang",
+                FormattableString.Invariant($"{orderId}"), actor, day,
+                FormattableString.Invariant($"MO | Hóa đơn {voided.ResourceId} | {auditReason}")), ct);
             await transaction.CommitAsync(ct);
             return voided;
         }

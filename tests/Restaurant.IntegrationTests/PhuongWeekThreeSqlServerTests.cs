@@ -160,6 +160,34 @@ public sealed class PhuongWeekThreeSqlServerTests : IAsyncLifetime
     }
 
     [SqlServerFact]
+    public async Task Checkout_rejects_insufficient_tender_and_completes_with_cash_and_transfer()
+    {
+        var id = (await ChargeAsync(Batch())).InvoiceId!.Value;
+        await using var scope = services.CreateAsyncScope();
+        var ledger = scope.ServiceProvider.GetRequiredService<IBillingLedger>();
+        var insufficient = await ledger.CollectAsync(id, new(day, "TIEN_MAT", 100000, 99999, null), actor, Guid.NewGuid(), default);
+        Assert.NotNull(insufficient.Error);
+        Assert.Empty((await ledger.FindAsync(id, default))!.Payments);
+
+        var cash = await ledger.CollectAsync(id, new(day, "TIEN_MAT", 40000, 50000, null), actor, Guid.NewGuid(), default);
+        Assert.Null(cash.Error);
+        var transfer = await ledger.CollectAsync(id, new(day, "CHUYEN_KHOAN", 60000, null, "TEST-CHECKOUT"), actor, Guid.NewGuid(), default);
+        Assert.Null(transfer.Error);
+        var pending = (await ledger.FindAsync(id, default))!;
+        Assert.Equal(60000, pending.Due);
+        Assert.Equal(40000, pending.NetCollected);
+        Assert.Equal(60000, pending.Reserved);
+
+        var confirmed = await ledger.DecideAsync(id, transfer.ResourceId!.Value, new(day), true, actor, Guid.NewGuid(), default);
+        Assert.Null(confirmed.Error);
+        var finished = (await ledger.FindAsync(id, default))!;
+        Assert.Equal(0, finished.Due);
+        Assert.Equal(100000, finished.NetCollected);
+        Assert.Equal(10000, finished.Payments.Single(x => x.Method == "TIEN_MAT").Change);
+        Assert.Equal(2, finished.Documents.Count(x => x.Kind == "PHIEU_THU"));
+    }
+
+    [SqlServerFact]
     public async Task Pending_transfer_reserves_balance_confirmation_and_waiver_reconcile()
     {
         var id = (await ChargeAsync(Batch())).InvoiceId!.Value;

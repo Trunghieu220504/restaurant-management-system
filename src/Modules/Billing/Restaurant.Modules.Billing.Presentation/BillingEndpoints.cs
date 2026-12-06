@@ -29,9 +29,9 @@ public static class BillingEndpoints
             [FromHeader(Name = "Idempotency-Key")] string? requestKey, IBillingLedger ledger, CancellationToken ct) =>
             Write(http, requestKey, (actor, key) => ledger.SetDiscountAsync(id, body, actor, key, ct)))
             .WithName("BillingSetInvoiceDiscount").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
-        editInvoice.MapPost("/orders/{orderId:long}/invoice/void", (long orderId, CloseOrderRequest body, HttpContext http,
+        editInvoice.MapPost("/orders/{orderId:long}/invoice/void", (long orderId, VoidInvoiceRequest body, HttpContext http,
             [FromHeader(Name = "Idempotency-Key")] string? requestKey, [FromServices] IVoidUnpaidInvoice service, CancellationToken ct) =>
-            Write(http, requestKey, (actor, key) => service.VoidAsync(orderId, body.BusinessDayId, actor, key, ct)))
+            Write(http, requestKey, (actor, key) => service.VoidAsync(orderId, body.BusinessDayId, actor, key, body.Reason, ct)))
             .RequireAuthorization(policy => policy.RequireClaim("permission", "sales.orders.manage"))
             .WithName("BillingVoidUnpaidInvoice").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         collect.MapPost("", (long id, CollectPayment body, HttpContext http, [FromHeader(Name = "Idempotency-Key")] string? requestKey, IBillingLedger ledger, CancellationToken ct) =>

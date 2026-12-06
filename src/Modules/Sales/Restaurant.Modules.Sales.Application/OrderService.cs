@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using Restaurant.Modules.Catalog.Contracts;
 using Restaurant.Modules.Billing.Contracts;
 using Restaurant.Modules.Sales.Domain;
@@ -13,20 +15,55 @@ namespace Restaurant.Modules.Sales.Application;
 /// through their Contracts, so each of them can be replaced by a fake in tests.
 /// </summary>
 public sealed class OrderService(
-    IOrderStore store, ISessionLookup sessions, ISalesDayGate dayGate, IMenuPricing menu, IInvoiceCharging charging, TimeProvider clock) : IOrderCommands
+    IOrderStore store, ISessionLookup sessions, IOrderSessionLock sessionLock, ISalesDayGate dayGate, IMenuPricing menu,
+    IInvoiceCharging charging, TimeProvider clock) : IOrderCommands
 {
     public async Task<ServiceResult<OrderView>> CreateOrderAsync(CreateOrderCommand command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var dineIn = command.Type == OrderTypes.DineIn;
-        if (!dineIn && command.Type != OrderTypes.Takeaway) return Fail<OrderView>(SalesErrors.InputInvalid);
-        if (dineIn && command.SessionId is null) return Fail<OrderView>(SalesErrors.OrderSessionRequired);
-        if (!dineIn && command.SessionId is not null) return Fail<OrderView>(SalesErrors.OrderSessionForbidden);
-        // The day of a dine-in order is the day of its session; a caller-supplied day could contradict it.
-        if (dineIn ? command.BusinessDayId is not null : command.BusinessDayId is null || command.BusinessDayId == Guid.Empty)
-            return Fail<OrderView>(SalesErrors.InputInvalid);
+        var validation = ValidateDestination(command);
+        if (validation is not null) return Fail<OrderView>(validation);
 
         await using var tx = await store.BeginAsync(ct);
+        return await CreateAsync(tx, command, null, Guid.Empty, null, ct);
+    }
+
+    public async Task<ServiceResult<OrderView>> CreateWithBatchAsync(PlaceOrderRequest request, Guid actor, Guid key, CancellationToken ct)
+    {
+        if (key == Guid.Empty || actor == Guid.Empty) return Fail<OrderView>(SalesErrors.InputInvalid);
+        if (request.Lines is null || request.Lines.Count == 0) return Fail<OrderView>(SalesErrors.BatchEmpty);
+        if (request.Lines.Count > 20 || request.Lines.Any(x => x is null)) return Fail<OrderView>(SalesErrors.InputInvalid);
+
+        var command = new CreateOrderCommand(request.Type, request.SessionId, request.BusinessDayId, request.CustomerName, actor);
+        var validation = ValidateDestination(command);
+        if (validation is not null) return Fail<OrderView>(validation);
+        var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
+        await using var tx = await store.BeginAsync(ct);
+        var previous = await tx.FindByInitialBatchKeyAsync(key, ct);
+        if (previous is not null) return Replay(previous, actor, fingerprint);
+
+        return await CreateAsync(tx, command, request, key, fingerprint, ct);
+    }
+
+    private static string? ValidateDestination(CreateOrderCommand command)
+    {
+        var dineIn = command.Type == OrderTypes.DineIn;
+        if (!dineIn && command.Type != OrderTypes.Takeaway) return SalesErrors.InputInvalid;
+        if (dineIn && command.SessionId is null) return SalesErrors.OrderSessionRequired;
+        if (!dineIn && command.SessionId is not null) return SalesErrors.OrderSessionForbidden;
+        return (dineIn ? command.BusinessDayId is not null : command.BusinessDayId is null || command.BusinessDayId == Guid.Empty)
+            ? SalesErrors.InputInvalid : null;
+    }
+
+    private static ServiceResult<OrderView> Replay(DonHang previous, Guid actor, string fingerprint) =>
+        previous.NguoiTaoId == actor && previous.DauVanTayTao == fingerprint
+            ? ServiceResult<OrderView>.Ok(ToView(previous), replayed: true)
+            : Fail<OrderView>(SalesErrors.OrderChanged);
+
+    private async Task<ServiceResult<OrderView>> CreateAsync(IOrderTransaction tx, CreateOrderCommand command,
+        PlaceOrderRequest? request, Guid key, string? fingerprint, CancellationToken ct)
+    {
+        var dineIn = command.Type == OrderTypes.DineIn;
 
         var dayId = command.BusinessDayId.GetValueOrDefault();
         string? tableLabel = null;
@@ -41,16 +78,34 @@ public sealed class OrderService(
 
         var gate = await dayGate.RequireOpenAsync(dayId, ct);
         if (!gate.IsOpen) return Fail<OrderView>(gate.ErrorCode ?? SalesDayErrorCodes.DayNotOpen);
+        if (dineIn)
+        {
+            // Seating closes sessions under the same row lock. Hold it until the first batch commits.
+            var locked = await sessionLock.LockOpenAsync(command.SessionId!.Value, ct);
+            if (locked.Session is null) return Fail<OrderView>(locked.ErrorCode ?? SalesErrors.InputInvalid);
+            tableLabel = locked.Session.TableLabel;
+        }
 
+        // Order-code allocation holds the creation lock through commit. Recheck retries after acquiring it.
+        var code = await tx.NextOrderCodeAsync(ct);
+        if (request is not null && await tx.FindByInitialBatchKeyAsync(key, ct) is { } previous)
+            return Replay(previous, command.Actor, fingerprint!);
         if (dineIn && await tx.FindOpenOrderIdBySessionAsync(command.SessionId!.Value, ct) is not null)
             return Fail<OrderView>(SalesErrors.OrderSessionHasOpenOrder);
 
-        var created = DonHang.Create(
-            await tx.NextOrderCodeAsync(ct), command.Type, dayId, command.SessionId, tableLabel,
-            command.CustomerName, command.Actor, clock.GetUtcNow().UtcDateTime);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var created = DonHang.Create(code, command.Type, dayId, command.SessionId, tableLabel,
+            command.CustomerName, command.Actor, now, request?.CustomerPhone, request?.Note, fingerprint);
         if (!created.Succeeded) return Fail<OrderView>(created.Error!);
 
         var order = created.Value!;
+        if (request is not null)
+        {
+            var priced = await PriceBatchAsync(menu, dayId, request.Lines!, ct);
+            if (!priced.Succeeded) return Fail<OrderView>(priced.Error!, priced.LineErrors);
+            var added = order.AddBatch(BatchSource.Staff, null, command.Actor, key, priced.Value, now);
+            if (!added.Succeeded) return Fail<OrderView>(added.Error!);
+        }
         tx.Add(order);
         return await SaveAndCommitAsync(tx, () => ServiceResult<OrderView>.Ok(ToView(order)), ct);
     }
@@ -153,16 +208,18 @@ public sealed class OrderService(
         if (batch is null) return Fail<BatchView>(SalesErrors.BatchNotFound);
         if (batch.TrangThai != BatchStatus.Pending) return Fail<BatchView>(SalesErrors.BatchNotPending);
 
+        var pending = batch.Portions.Where(x => x.TrangThai == PortionStatus.Pending).ToArray();
+        if (pending.Length == 0) return Fail<BatchView>(SalesErrors.BatchEmpty);
         var priced = await menu.PriceAsync(new MenuPricingRequest(order.NgayBanId,
-            [.. batch.Portions.Select((portion, index) => new MenuLineSelection(index + 1, portion.MonId, portion.BienTheId,
+            [.. pending.Select((portion, index) => new MenuLineSelection(index + 1, portion.MonId, portion.BienTheId,
                 [.. portion.Options.Select(option => option.TuyChonId)]))]), ct);
         if (!priced.IsValid)
             return Fail<BatchView>(SalesErrors.BatchLineInvalid, [.. priced.Errors.Select(e => new LineError(e.LineNo, e.Code))]);
         var byLine = priced.Lines.GroupBy(x => x.LineNo).ToDictionary(x => x.Key, x => x.First());
-        if (priced.Lines.Count != batch.Portions.Count || batch.Portions.Select((portion, index) =>
+        if (priced.Lines.Count != pending.Length || pending.Select((portion, index) =>
                 byLine.TryGetValue(index + 1, out var answer) && Answers(portion, answer)).Any(valid => !valid))
             return Fail<BatchView>(SalesErrors.PricingInconsistent);
-        if (batch.Portions.Select((portion, index) => portion.GiaMonChot + portion.Options.Sum(x => x.GiaCongChot))
+        if (pending.Select(portion => portion.GiaMonChot + portion.Options.Sum(x => x.GiaCongChot))
             .Zip(priced.Lines.OrderBy(x => x.LineNo), (stored, current) => stored == current.UnitPrice).Any(equal => !equal))
             return Fail<BatchView>(SalesErrors.PricingChanged);
 
@@ -236,7 +293,7 @@ public sealed class OrderService(
 
     private static OrderView ToView(DonHang order) => new(
         order.Id, order.MaDon, order.Loai, order.NgayBanId, order.PhienSuDungId, order.NhanBanLucTao, order.TenKhach,
-        order.TrangThai);
+        order.TrangThai, new DateTimeOffset(order.TaoLuc, TimeSpan.Zero), order.SoDienThoaiKhach, order.GhiChu);
 
     private static BatchView ToView(DonHang order, DotGoiMon batch)
     {
