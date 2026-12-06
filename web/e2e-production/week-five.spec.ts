@@ -70,6 +70,7 @@ test("guest can reopen table order history after scanning again in a new tab", a
 }) => {
     let browserClient: string | null = null;
     let submitted = false;
+    let newSession = false;
     const session = {
         tableName: "Bàn 1",
         canSubmitOrders: true,
@@ -79,6 +80,10 @@ test("guest can reopen table order history after scanning again in a new tab", a
     const api = "**/api/public/guest-access/";
     await context.route(api + "exchange", async (route) => {
         const client = await route.request().headerValue("X-Guest-Client");
+        if (route.request().postDataJSON().joinCode === "two") {
+            newSession = true;
+            return route.fulfill({ status: 204 });
+        }
         if (browserClient) {
             expect(client).toBe(browserClient);
             return route.fulfill({
@@ -92,7 +97,11 @@ test("guest can reopen table order history after scanning again in a new tab", a
     await context.route(api + "session", async (route) => {
         const client = await route.request().headerValue("X-Guest-Client");
         return client && client === browserClient
-            ? route.fulfill({ json: session })
+            ? route.fulfill({
+                  json: newSession
+                      ? { ...session, grantId: "new-grant" }
+                      : session,
+              })
             : route.fulfill({ status: 401 });
     });
     await context.route(api + "batches", (route) => {
@@ -104,28 +113,29 @@ test("guest can reopen table order history after scanning again in a new tab", a
             });
         }
         return route.fulfill({
-            json: submitted
-                ? [
-                      {
-                          id: "1",
-                          createdAt: "2026-12-06T08:30:00Z",
-                          items: [
-                              {
-                                  name: "Trà đào",
-                                  variant: "Ly",
-                                  quantity: 1,
-                                  status: "DA_PHUC_VU",
-                              },
-                              {
-                                  name: "Bún bò",
-                                  variant: "Tô",
-                                  quantity: 1,
-                                  status: "DANG_LAM",
-                              },
-                          ],
-                      },
-                  ]
-                : [],
+            json:
+                submitted && !newSession
+                    ? [
+                          {
+                              id: "1",
+                              createdAt: "2026-12-06T08:30:00Z",
+                              items: [
+                                  {
+                                      name: "Trà đào",
+                                      variant: "Ly",
+                                      quantity: 1,
+                                      status: "DA_PHUC_VU",
+                                  },
+                                  {
+                                      name: "Bún bò",
+                                      variant: "Tô",
+                                      quantity: 1,
+                                      status: "DANG_LAM",
+                                  },
+                              ],
+                          },
+                      ]
+                    : [],
         });
     });
     await context.route(api + "batches/1", (route) =>
@@ -139,10 +149,18 @@ test("guest can reopen table order history after scanning again in a new tab", a
         .click();
     await page.getByRole("button", { name: "Gửi đợt gọi món" }).click();
     await expect(page.getByText("Đợt vừa gửi · Đã xác nhận")).toBeVisible();
+    await page
+        .getByRole("button", { name: "Chọn", exact: true })
+        .first()
+        .click();
+    const total = await page.getByText(/^Tổng cộng /).textContent();
+    expect(total).toBeTruthy();
 
     const rescanned = await context.newPage();
     await mockPublicMenu(rescanned);
     await rescanned.goto("/guest/T01#j=one");
+    await expect(rescanned.getByText("Giỏ món · 1 phần")).toBeVisible();
+    await expect(rescanned.getByText(/^Tổng cộng /)).toHaveText(total!);
     await rescanned
         .getByRole("button", { name: "Đơn hàng", exact: true })
         .click();
@@ -156,6 +174,23 @@ test("guest can reopen table order history after scanning again in a new tab", a
     await expect(
         history.getByRole("listitem").filter({ hasText: "Bún bò" }),
     ).toContainText("Đang chế biến");
+
+    await rescanned.goto("/guest/T01#j=two");
+    await expect(
+        rescanned.getByRole("button", { name: "Chọn", exact: true }).first(),
+    ).toBeVisible();
+    await expect(rescanned.getByText(/^Giỏ món ·/)).toHaveCount(0);
+    await expect(
+        rescanned.getByText("Tổng cộng 0 đ", { exact: true }),
+    ).toBeVisible();
+    await rescanned
+        .getByRole("button", { name: "Đơn hàng", exact: true })
+        .click();
+    await expect(
+        history.getByText(
+            "Chưa có món nào được gọi qua QR trong phiên bàn này.",
+        ),
+    ).toBeVisible();
 });
 
 test("keyboard skips navigation and staff recover a failed menu request", async ({

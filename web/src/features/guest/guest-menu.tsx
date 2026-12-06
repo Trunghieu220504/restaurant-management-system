@@ -18,6 +18,7 @@ import type { components } from "@/lib/api/generated";
 type PublicMenu = components["schemas"]["PublicMenu"];
 type Cart = Record<string, { quantity: number; note: string }>;
 type Options = Record<string, string[]>;
+type Draft = { cart: Cart; selected: Options };
 
 export function GuestMenu({ tableCode }: { tableCode: string }) {
     const session = useGuestAccess(tableCode);
@@ -42,18 +43,32 @@ function GuestMenuContent({
     const cartKey = access ? "guest-cart:" + access.grantId : null;
     const [draft] = useState(() =>
         cartKey
-            ? readGuestStorage<{ cart: Cart; selected: Options }>(cartKey)
+            ? (readGuestStorage<Draft>(cartKey, "browser") ??
+              readGuestStorage<Draft>(cartKey))
             : null,
     );
     const [cart, setCart] = useState<Cart>(draft?.cart ?? {});
     const [selected, setSelected] = useState<Options>(draft?.selected ?? {});
     useEffect(() => {
-        if (cartKey)
-            writeGuestStorage(
-                cartKey,
-                Object.keys(cart).length ? { cart, selected } : null,
-            );
+        if (cartKey) {
+            const draft = { cart, selected };
+            writeGuestStorage(cartKey, draft, "browser");
+            writeGuestStorage(cartKey, draft);
+        }
     }, [cartKey, cart, selected]);
+    useEffect(() => {
+        if (!cartKey) return;
+        const syncDraft = (event: StorageEvent) => {
+            if (event.storageArea !== localStorage || event.key !== cartKey)
+                return;
+            const draft = readGuestStorage<Draft>(cartKey, "browser");
+            if (!draft) return;
+            setCart(draft.cart);
+            setSelected(draft.selected);
+        };
+        window.addEventListener("storage", syncDraft);
+        return () => window.removeEventListener("storage", syncDraft);
+    }, [cartKey]);
     const client = access?.connected ? access.client : null;
     const [menu, setMenu] = useState<PublicMenu | null>(null),
         [error, fail] = useState(""),
@@ -520,7 +535,6 @@ function GuestMenuContent({
                         ),
                     )}
                     onSent={() => {
-                        if (cartKey) writeGuestStorage(cartKey, null);
                         setCart({});
                         setSelected({});
                     }}

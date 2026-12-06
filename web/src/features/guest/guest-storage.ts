@@ -1,15 +1,24 @@
-export function readGuestStorage<T>(key: string): T | null {
+export function readGuestStorage<T>(
+    key: string,
+    scope: "tab" | "browser" = "tab",
+): T | null {
     try {
-        return JSON.parse(sessionStorage.getItem(key) ?? "null") as T | null;
+        const storage = scope === "browser" ? localStorage : sessionStorage;
+        return JSON.parse(storage.getItem(key) ?? "null") as T | null;
     } catch {
         return null;
     }
 }
 
-export function writeGuestStorage(key: string, value: unknown) {
+export function writeGuestStorage(
+    key: string,
+    value: unknown,
+    scope: "tab" | "browser" = "tab",
+) {
     try {
-        if (value === null) sessionStorage.removeItem(key);
-        else sessionStorage.setItem(key, JSON.stringify(value));
+        const storage = scope === "browser" ? localStorage : sessionStorage;
+        if (value === null) storage.removeItem(key);
+        else storage.setItem(key, JSON.stringify(value));
     } catch {
         // Guest access and ordering can still work in memory.
     }
