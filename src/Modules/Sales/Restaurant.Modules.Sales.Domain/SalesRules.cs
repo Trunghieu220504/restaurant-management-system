@@ -61,6 +61,7 @@ public static class SalesErrors
     public const string OrderSessionRequired = "sales.order.session_required";
     public const string OrderSessionForbidden = "sales.order.session_forbidden";
     public const string OrderHasPendingBatches = "sales.order.has_pending_batches";
+    public const string OrderProcessingIncomplete = "sales.order.processing_incomplete";
     public const string OrderHasActivePortions = "sales.order.has_active_portions";
     public const string OrderNotFound = "sales.order.not_found";
     public const string OrderSessionHasOpenOrder = "sales.order.session_has_open_order";

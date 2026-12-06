@@ -129,6 +129,7 @@ Nguồn: [GuestOrders.cs](../../src/Host/Restaurant.Api/Modules/GuestOrders.cs).
 | Endpoint | `code` | HTTP |
 |---|---|---|
 | Gửi đợt | `sales.order.not_open`, `sales.order.changed`, `sales.order.session_has_open_order` | 409 |
+| Gửi đợt | `sales.batch.guest_needs_session` (đợt của khách chỉ áp dụng cho đơn tại bàn) | 400 |
 | Gửi đợt | mọi mã khác (`sales.batch.line_invalid` kèm `lineErrors[]`, `sales.input.invalid`, ngày bán không mở, phiên đã đóng) | 400 |
 | Theo dõi đợt | `sales.batch.not_found` (đợt của khách khác, kể cả cùng bàn, cũng là 404) | 404 |
 | Hủy đợt | `sales.batch.not_found` | 404 |
@@ -139,6 +140,8 @@ Gửi đợt thiếu hoặc sai `Idempotency-Key` bị coi là dữ liệu sai (
 
 Khi gọi `POST /api/billing/orders/{orderId}/close`, mã `sales.order.has_pending_batches` trả 409 nếu còn đợt chờ xác nhận.
 Mã `sales.order.processing_incomplete` trả 409 nếu còn món hoặc sự cố chưa xử lý xong. Mã `sales.order.changed` trả 409 khi cần thử lại do dữ liệu hoặc khóa đơn vừa thay đổi.
+
+Khi hủy đơn, mã `sales.order.has_active_portions` trả 409 nếu đơn còn phần món đã xác nhận chưa được hủy.
 
 ## 4. Fulfillment
 
