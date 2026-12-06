@@ -176,7 +176,8 @@ public sealed class FulfillmentIncidentSqlServerTests : IAsyncLifetime
         await using var bill = Billing();
         Assert.Equal(50000, await bill.Set<DongHoaDon>().SumAsync(x => x.ThanhTienGoc));
         Assert.Empty(await bill.Set<DieuChinhNghiaVu>().ToArrayAsync());
-        Assert.Equal(2, await check.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM fulfillment.Outbox").SingleAsync());
+        Assert.Equal(2, await check.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM fulfillment.Outbox WHERE Type='fulfillment.ticket_changed'").SingleAsync());
+        Assert.Equal(1, await check.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM fulfillment.Outbox WHERE Type='fulfillment.incident_decided'").SingleAsync());
         Assert.Equal(2, await check.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM audit.NhatKy WHERE SourceModule='Fulfillment'").SingleAsync());
         await check.Database.ExecuteSqlRawAsync("UPDATE salesday.NgayBan SET Status='CHO_CHOT'");
         Assert.True((await Decide()).Succeeded);
@@ -300,6 +301,7 @@ public sealed class FulfillmentIncidentSqlServerTests : IAsyncLifetime
         var incident = await Report();
         await using var db = Db();
         Assert.True((await Service(db).ResolveAsync(incident.Id, new(incident.Version, null, "No fault", Guid.NewGuid()), actor, default)).Succeeded);
+        Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM fulfillment.Outbox WHERE Type='fulfillment.incident_decided'").SingleAsync());
         var ticket = await db.Tickets.AsNoTracking().SingleAsync();
         Assert.True((await new FulfillmentService(db, TimeProvider.System, new FulfillmentIncidentContext(), BusinessAuditTestSupport.Writer(db)).DeliverAsync(ticketId, Stations.Kitchen,
             Convert.ToBase64String(ticket.Version), Guid.NewGuid(), actor, default)).Succeeded);

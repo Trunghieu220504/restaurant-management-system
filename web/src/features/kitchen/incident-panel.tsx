@@ -15,17 +15,11 @@ import {
     useOperationCommand,
 } from "@/features/operations/operation-request";
 import type { components } from "@/lib/api/generated";
+import { incidentDecisions, type IncidentDecision } from "./incident-decisions";
 
 type Ticket = components["schemas"]["TicketView"];
 type PendingIncident = components["schemas"]["IncidentView"];
 
-const decisions = [
-    { code: "LAM_LAI", label: "Làm lại món" },
-    { code: "HUY_VAN_THU", label: "Hủy món, giữ nguyên tiền phải thu" },
-    { code: "HUY_GIAM_NGHIA_VU", label: "Hủy món, giảm tiền phải thu" },
-    { code: "reject", label: "Từ chối báo cáo" },
-] as const;
-type Decision = (typeof decisions)[number]["code"];
 const ticketStatuses: Record<string, string> = {
     MOI: "Mới",
     DANG_LAM: "Đang làm",
@@ -42,7 +36,7 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
         can("fulfillment.incidents.approve") && user?.roles.includes("Manager");
     const [ticketId, selectTicket] = useState("");
     const [incident, selectIncident] = useState<PendingIncident | null>(null);
-    const [decision, setDecision] = useState<Decision | "">("");
+    const [decision, setDecision] = useState<IncidentDecision | "">("");
     const [reportReason, setReportReason] = useState("");
     const [decisionReason, setDecisionReason] = useState("");
     const [notice, setNotice] = useState("");
@@ -210,11 +204,13 @@ export function IncidentPanel({ orderId }: { orderId?: string }) {
                             disabled={disabled}
                             value={decision}
                             onChange={(event) =>
-                                setDecision(event.target.value as Decision | "")
+                                setDecision(
+                                    event.target.value as IncidentDecision | "",
+                                )
                             }
                         >
                             <option value="">Chọn quyết định</option>
-                            {decisions.map((item) => (
+                            {incidentDecisions.map((item) => (
                                 <option key={item.code} value={item.code}>
                                     {item.label}
                                 </option>

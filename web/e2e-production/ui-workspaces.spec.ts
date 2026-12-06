@@ -212,7 +212,10 @@ async function readFixtures(page: Page) {
     );
 }
 
-async function realtime(page: Page) {
+async function realtime(
+    page: Page,
+    push?: { target: string; payload: unknown },
+) {
     await page.route("**/hubs/operations/negotiate**", (route) =>
         route.fulfill({
             json: {
@@ -232,8 +235,18 @@ async function realtime(page: Page) {
         socket.onMessage((raw) => {
             for (const part of String(raw).split("\u001e").filter(Boolean)) {
                 const message = JSON.parse(part);
-                if (message.protocol) socket.send("{}\u001e");
-                else if (message.type === 1 && message.invocationId)
+                if (message.protocol) {
+                    socket.send("{}\u001e");
+                    if (push) {
+                        const frame =
+                            JSON.stringify({
+                                type: 1,
+                                target: push.target,
+                                arguments: [push.payload],
+                            }) + "\u001e";
+                        socket.send(frame + frame);
+                    }
+                } else if (message.type === 1 && message.invocationId)
                     socket.send(
                         JSON.stringify({
                             type: 3,
@@ -245,6 +258,35 @@ async function realtime(page: Page) {
         });
     });
 }
+
+test("staff sees the incident decision on the orders screen", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Staff"],
+        permissions: ["sales.orders.manage"],
+    });
+    await readFixtures(page);
+    await realtime(page, {
+        target: "IncidentDecided",
+        payload: {
+            eventId: "decision-for-incident-3",
+            occurredAt: "2026-12-06T12:00:00Z",
+            payload: {
+                incidentId: 3,
+                ticketId: 59,
+                decision: "LAM_LAI",
+                reason: "Món chưa đúng yêu cầu",
+                remakeTicketId: 60,
+            },
+        },
+    });
+    await page.goto("/orders");
+    await expect(page.getByText("Sự cố #3 · Phiếu #59")).toHaveCount(1);
+    await expect(
+        page.getByText("Làm lại món (phiếu mới #60). Món chưa đúng yêu cầu"),
+    ).toBeVisible();
+});
 
 for (const [label, permissions, path] of [
     ["manager", ["salesday.manage"], "/"],
@@ -791,11 +833,18 @@ test("manager can report a second ticket after submitting and deciding an incide
     await page.getByRole("button", { name: "Gửi báo cáo" }).click();
     await expect(page.getByText("Đã gửi báo cáo sự cố.")).toBeVisible();
     await page.getByRole("button", { name: "Xử lý", exact: true }).click();
-    await page
-        .getByRole("combobox", { name: "Quyết định" })
-        .selectOption("LAM_LAI");
+    const decision = page.getByRole("combobox", { name: "Quyết định" });
+    await decision.focus();
     await page.getByLabel("Lý do xử lý").fill("Làm lại đúng món");
-    await page.getByRole("button", { name: "Xác nhận quyết định" }).click();
+    const required = page.getByText("Vui lòng chọn một mục.");
+    const confirm = page.getByRole("button", { name: "Xác nhận quyết định" });
+    await expect(required).toBeVisible();
+    await expect(confirm).toBeDisabled();
+    await decision.press("ArrowDown");
+    await expect(decision).toHaveValue("LAM_LAI");
+    await expect(required).toBeHidden();
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
     await expect(page.getByText("Đã xử lý sự cố.")).toBeVisible();
     await page.getByRole("button", { name: "Xem tất cả đơn đang mở" }).click();
     await picker.selectOption("2");
