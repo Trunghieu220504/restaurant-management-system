@@ -64,6 +64,100 @@ test("verified guest retries a limited batch and tracks it at 360px", async ({
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(360);
 });
+test("guest can reopen table order history after scanning again in a new tab", async ({
+    page,
+    context,
+}) => {
+    let browserClient: string | null = null;
+    let submitted = false;
+    const session = {
+        tableName: "Bàn 1",
+        canSubmitOrders: true,
+        grantId: "grant",
+        expiresAt: new Date(Date.now() + 120000).toISOString(),
+    };
+    const api = "**/api/public/guest-access/";
+    await context.route(api + "exchange", async (route) => {
+        const client = await route.request().headerValue("X-Guest-Client");
+        if (browserClient) {
+            expect(client).toBe(browserClient);
+            return route.fulfill({
+                status: 400,
+                json: { code: "qr.code.used" },
+            });
+        }
+        browserClient = client;
+        return route.fulfill({ status: 204 });
+    });
+    await context.route(api + "session", async (route) => {
+        const client = await route.request().headerValue("X-Guest-Client");
+        return client && client === browserClient
+            ? route.fulfill({ json: session })
+            : route.fulfill({ status: 401 });
+    });
+    await context.route(api + "batches", (route) => {
+        if (route.request().method() === "POST") {
+            submitted = true;
+            return route.fulfill({
+                status: 201,
+                json: { id: "1", status: "CHO_XAC_NHAN" },
+            });
+        }
+        return route.fulfill({
+            json: submitted
+                ? [
+                      {
+                          id: "1",
+                          createdAt: "2026-12-06T08:30:00Z",
+                          items: [
+                              {
+                                  name: "Trà đào",
+                                  variant: "Ly",
+                                  quantity: 1,
+                                  status: "DA_PHUC_VU",
+                              },
+                              {
+                                  name: "Bún bò",
+                                  variant: "Tô",
+                                  quantity: 1,
+                                  status: "DANG_LAM",
+                              },
+                          ],
+                      },
+                  ]
+                : [],
+        });
+    });
+    await context.route(api + "batches/1", (route) =>
+        route.fulfill({ json: { id: "1", status: "DA_XAC_NHAN" } }),
+    );
+    await mockPublicMenu(page);
+    await page.goto("/guest/T01#j=one");
+    await page
+        .getByRole("button", { name: "Chọn", exact: true })
+        .first()
+        .click();
+    await page.getByRole("button", { name: "Gửi đợt gọi món" }).click();
+    await expect(page.getByText("Đợt vừa gửi · Đã xác nhận")).toBeVisible();
+
+    const rescanned = await context.newPage();
+    await mockPublicMenu(rescanned);
+    await rescanned.goto("/guest/T01#j=one");
+    await rescanned
+        .getByRole("button", { name: "Đơn hàng", exact: true })
+        .click();
+    const history = rescanned.getByRole("region", {
+        name: "Đơn hàng",
+        exact: true,
+    });
+    await expect(
+        history.getByRole("listitem").filter({ hasText: "Trà đào" }),
+    ).toContainText("Đã phục vụ");
+    await expect(
+        history.getByRole("listitem").filter({ hasText: "Bún bò" }),
+    ).toContainText("Đang chế biến");
+});
+
 test("keyboard skips navigation and staff recover a failed menu request", async ({
     page,
 }) => {
