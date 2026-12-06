@@ -486,6 +486,13 @@ export function CatalogScreen() {
 }
 
 function revealDishDetail(detail: HTMLElement | null) {
-    detail?.focus({ preventScroll: true });
-    detail?.scrollIntoView({ block: "start" });
+    if (!detail) return;
+    const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+    ).matches;
+    detail.focus({ preventScroll: true });
+    detail.scrollIntoView({
+        block: "start",
+        behavior: reduceMotion ? "instant" : "smooth",
+    });
 }
