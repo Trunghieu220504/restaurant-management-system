@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePermissions } from "@/components/permission-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +18,7 @@ import styles from "./catalog.module.css";
 export function CatalogScreen() {
     const { can } = usePermissions();
     const manage = can("catalog.menu.manage");
+    const detail = useRef<HTMLElement>(null);
     const [menu, setMenu] = useState<CatalogMenu | null>(null),
         [error, setError] = useState(""),
         [tab, setTab] = useState("Món ăn"),
@@ -77,6 +78,15 @@ export function CatalogScreen() {
     }
     const item = menu?.items.find((x) => x.id === selected),
         og = menu?.optionGroups.find((x) => x.id === optionSelected);
+    const itemId = item?.id;
+    useEffect(() => {
+        if (tab === "Món ăn" && itemId) revealDishDetail(detail.current);
+    }, [tab, itemId]);
+
+    function selectDish(id: string) {
+        if (id && id === selected) revealDishDetail(detail.current);
+        setSelected(id);
+    }
     const edit = (value: Editor, label: string) =>
         manage ? (
             <button
@@ -166,13 +176,22 @@ export function CatalogScreen() {
                                     "catalog.availability.manage",
                                 )}
                                 refresh={load}
-                                onAdd={() => setEditor({ kind: "item" })}
-                                onSelect={setSelected}
+                                onAdd={(groupId) =>
+                                    setEditor({ kind: "item", groupId })
+                                }
+                                onSelect={selectDish}
                             />
                             {item && (
-                                <article className={styles.detail}>
+                                <article
+                                    ref={detail}
+                                    tabIndex={-1}
+                                    aria-labelledby="dish-detail-title"
+                                    className={`${styles.detail} ${styles.dishDetail}`}
+                                >
                                     <div className={styles.toolbar}>
-                                        <h2>{item.name}</h2>
+                                        <h2 id="dish-detail-title">
+                                            {item.name}
+                                        </h2>
                                         <div className="flex flex-wrap gap-2">
                                             {edit(
                                                 {
@@ -392,4 +411,9 @@ export function CatalogScreen() {
             )}
         </section>
     );
+}
+
+function revealDishDetail(detail: HTMLElement | null) {
+    detail?.focus({ preventScroll: true });
+    detail?.scrollIntoView({ block: "start" });
 }

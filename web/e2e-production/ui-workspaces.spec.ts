@@ -344,9 +344,13 @@ test("dish details use the matching demo photo until a replacement is uploaded",
         route.fulfill({
             json: {
                 ...menu,
+                groups: [
+                    ...menu.groups,
+                    { ...menu.groups[0], id: "drinks", name: "Đồ uống" },
+                ],
                 items: [
                     { ...menu.items[0], id, imageObjectKey },
-                    { ...menu.items[1], active: true },
+                    { ...menu.items[1], groupId: "drinks", active: true },
                 ],
             },
         }),
@@ -362,7 +366,23 @@ test("dish details use the matching demo photo until a replacement is uploaded",
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/menu");
     const bun = page.getByRole("button", { name: "Chi tiết món Bún bò" });
+    const categories = page.getByRole("navigation", {
+        name: "Lọc theo nhóm món",
+    });
+    await categories.getByRole("button", { name: "Món chính" }).click();
+    await expect(
+        page.getByRole("button", { name: "Đang dùng 1", exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("button", { name: "Chi tiết món Món đã ngừng" }),
+    ).toHaveCount(0);
+    await categories.getByRole("button", { name: "Tất cả món" }).click();
     await bun.click();
+    const detail = page.getByRole("article", { name: "Bún bò", exact: true });
+    await expect(detail).toBeFocused();
+    await expect(
+        detail.getByRole("heading", { name: "Bún bò", exact: true }),
+    ).toBeInViewport();
     const image = page.getByRole("img", { name: "Bún bò" });
     await expect(image).toHaveAttribute(
         "src",
