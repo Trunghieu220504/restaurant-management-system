@@ -27,16 +27,23 @@ export function SepayReviews() {
         enabled: open,
     });
     return (
-        <section>
+        <section
+            className="workspace-panel grid gap-4"
+            aria-labelledby="sepay-reviews-title"
+        >
+            <h2 id="sepay-reviews-title" className="font-semibold">
+                Giao dịch SePay cần tra soát
+            </h2>
             <Button
                 variant="outline"
+                className="justify-self-start"
                 aria-expanded={open}
                 onClick={() => setOpen(!open)}
             >
-                Giao dịch SePay cần tra soát
+                {open ? "Ẩn giao dịch" : "Xem giao dịch cần tra soát"}
             </Button>
             {open && (
-                <div>
+                <div className="grid gap-3">
                     {result.isPending ? (
                         <p role="status">Đang tải…</p>
                     ) : result.isError ? (
@@ -64,6 +71,7 @@ export function SepayReviews() {
                     )}
                     <Button
                         variant="outline"
+                        className="justify-self-start"
                         onClick={() => void result.refetch()}
                     >
                         Tải lại
