@@ -26,7 +26,12 @@ type Progress = {
     served: number;
     cancelled: number;
 };
-type Receipt = { id: string; status: string; progress?: Progress | null };
+type Receipt = {
+    id: string;
+    status: string;
+    progress?: Progress | null;
+    totalAmount?: number | null;
+};
 type Request = { body: string; key: string };
 type SavedCheckout = { receipt: Receipt | null; request: Request | null };
 export const guestOrderStatuses: Record<string, string> = {
@@ -142,7 +147,15 @@ export function GuestCheckout({
                     if (data.id !== id || typeof data.status !== "string")
                         throw Error();
                     if (controller.signal.aborted) return;
-                    setReceipt(data);
+                    setReceipt((current) =>
+                        current?.id === id
+                            ? {
+                                  ...data,
+                                  totalAmount:
+                                      data.totalAmount ?? current.totalAmount,
+                              }
+                            : current,
+                    );
                     setTracking("");
                     if (isFinished(data)) return;
                 }
@@ -239,11 +252,18 @@ export function GuestCheckout({
             if (!response.ok) throw Error();
             const data: Receipt = await response.json();
             if (!data.id || typeof data.status !== "string") throw Error();
-            setReceipt(data);
+            const submitted = {
+                ...data,
+                totalAmount: data.totalAmount ?? total,
+            };
+            setReceipt(submitted);
             setTracking("");
             request.current = null;
             if (storageKey)
-                writeGuestStorage(storageKey, { receipt: data, request: null });
+                writeGuestStorage(storageKey, {
+                    receipt: submitted,
+                    request: null,
+                });
             onSent();
         } catch {
             setMessage(
@@ -260,7 +280,9 @@ export function GuestCheckout({
             aria-label="Giỏ và trạng thái gọi món"
             className="guest-checkout sticky z-20 mx-auto max-w-xl space-y-1 rounded-xl bg-white px-4 py-2 shadow-sm"
         >
-            {client && count === 0 && <p>Tổng cộng 0 đ</p>}
+            {client && count === 0 && (!receipt || denied) && (
+                <p>Tổng cộng 0 đ</p>
+            )}
             {count > 0 && (
                 <>
                     <h2 className="font-bold">Giỏ món · {count} phần</h2>
@@ -299,20 +321,28 @@ export function GuestCheckout({
             )}
             {message && <p role="alert">{message}</p>}
             {receipt && !denied && grantId && (
-                <p aria-live="polite">
-                    Đợt vừa gửi ·{" "}
-                    {guestOrderStatuses[
-                        receipt.progress?.status ?? receipt.status
-                    ] ?? receipt.status}
-                    {receipt.progress && receipt.progress.cancelled > 0 && (
-                        <>
-                            {" "}
-                            · Đã phục vụ {receipt.progress.served}/
-                            {receipt.progress.total} phần · Hủy{" "}
-                            {receipt.progress.cancelled} phần
-                        </>
+                <>
+                    {receipt.totalAmount != null && (
+                        <p>
+                            Giá trị đợt vừa gửi{" "}
+                            {receipt.totalAmount.toLocaleString("vi-VN")} đ
+                        </p>
                     )}
-                </p>
+                    <p aria-live="polite">
+                        Đợt vừa gửi ·{" "}
+                        {guestOrderStatuses[
+                            receipt.progress?.status ?? receipt.status
+                        ] ?? receipt.status}
+                        {receipt.progress && receipt.progress.cancelled > 0 && (
+                            <>
+                                {" "}
+                                · Đã phục vụ {receipt.progress.served}/
+                                {receipt.progress.total} phần · Hủy{" "}
+                                {receipt.progress.cancelled} phần
+                            </>
+                        )}
+                    </p>
+                </>
             )}
             {tracking && <p aria-live="polite">{tracking}</p>}
         </section>

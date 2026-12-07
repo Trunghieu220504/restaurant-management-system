@@ -34,8 +34,8 @@ internal sealed class GuestOrderSessions(IGuestGrants grants, SalesDbContext sal
             sales.Database.CurrentTransaction!.GetDbTransaction(), ct);
 }
 
-public sealed record GuestOrderItem(string Name, string Variant, string Status, int Quantity);
-public sealed record GuestOrderBatch(string Id, DateTime CreatedAt, IReadOnlyList<GuestOrderItem> Items);
+public sealed record GuestOrderItem(string Name, string Variant, string Status, int Quantity, long TotalAmount);
+public sealed record GuestOrderBatch(string Id, DateTime CreatedAt, IReadOnlyList<GuestOrderItem> Items, long TotalAmount);
 
 internal static class GuestOrders
 {
@@ -67,7 +67,8 @@ internal static class GuestOrders
                                       PortionId = portion.Id,
                                       PortionStatus = portion.TrangThai,
                                       portion.TenMonChot,
-                                      portion.TenBienTheChot
+                                      portion.TenBienTheChot,
+                                      Amount = portion.GiaMonChot + portion.Options.Sum(option => option.GiaCongChot)
                                   }).ToArrayAsync(ct);
             var activeIds = portions.Where(p => p.BatchStatus == BatchStatus.Confirmed &&
                 p.PortionStatus != PortionStatus.Cancelled).Select(p => p.PortionId).ToArray();
@@ -81,7 +82,8 @@ internal static class GuestOrders
                         p.TenBienTheChot,
                         Status = GuestItemStatus(p.BatchStatus, p.PortionStatus, tickets.GetValueOrDefault(p.PortionId))
                     }).Select(line => new GuestOrderItem(line.Key.TenMonChot, line.Key.TenBienTheChot,
-                        line.Key.Status, line.Count())).ToArray())).ToArray();
+                        line.Key.Status, line.Count(), line.Sum(p => p.Amount))).ToArray(),
+                    batch.Sum(p => p.Amount))).ToArray();
             return Results.Ok(history);
         }).RequireRateLimiting("qr-read").WithName("GuestListBatches").Produces<GuestOrderBatch[]>()
             .ProducesProblem(401).ProducesProblem(429);
@@ -117,9 +119,16 @@ internal static class GuestOrders
                                join order in sales.Orders on b.DonHangId equals order.Id
                                where b.Id == id && b.QuyenTruyCapKhachId == session.GrantId &&
                                    order.PhienSuDungId == session.SessionId
-                               select new { b.Id, b.TrangThai, OrderClosed = order.TrangThai == OrderStatus.Closed }).SingleOrDefaultAsync(ct);
+                               select new
+                               {
+                                   b.Id,
+                                   b.TrangThai,
+                                   OrderClosed = order.TrangThai == OrderStatus.Closed,
+                                   TotalAmount = b.Portions.Sum(portion => portion.GiaMonChot) +
+                                       b.Portions.SelectMany(portion => portion.Options).Sum(option => option.GiaCongChot)
+                               }).SingleOrDefaultAsync(ct);
             if (batch is null) return Problem(SalesErrors.BatchNotFound, 404);
-            var receipt = GuestBatchReceipt.From(batch.Id, batch.TrangThai);
+            var receipt = GuestBatchReceipt.From(batch.Id, batch.TrangThai) with { TotalAmount = batch.TotalAmount };
             if (batch.TrangThai == BatchStatus.Confirmed)
                 receipt = receipt with { Progress = await ReadProgressAsync(batch.Id, batch.OrderClosed, sales, fulfillment, ct) };
             return Results.Ok(receipt);

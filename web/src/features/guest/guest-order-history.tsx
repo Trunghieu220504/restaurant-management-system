@@ -111,6 +111,14 @@ export function GuestOrderHistory({ client }: { client: string | null }) {
                                         <span className="block text-sm text-muted-foreground">
                                             {item.variant}
                                         </span>
+                                        {item.totalAmount != null && (
+                                            <span className="block text-sm">
+                                                {item.totalAmount.toLocaleString(
+                                                    "vi-VN",
+                                                )}{" "}
+                                                đ
+                                            </span>
+                                        )}
                                     </span>
                                     <span className="rounded-md bg-muted px-2 py-1 text-sm font-medium">
                                         {guestOrderStatuses[item.status] ??
@@ -119,6 +127,12 @@ export function GuestOrderHistory({ client }: { client: string | null }) {
                                 </li>
                             ))}
                         </ul>
+                        {batch.totalAmount != null && (
+                            <p className="border-t pt-2 font-semibold">
+                                Giá trị đợt gọi món{" "}
+                                {batch.totalAmount.toLocaleString("vi-VN")} đ
+                            </p>
+                        )}
                     </article>
                 ))}
         </section>

@@ -4599,6 +4599,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             items: components["schemas"]["GuestOrderItem"][];
+            /** Format: int64 */
+            totalAmount: number | string;
         };
         GuestOrderItem: {
             name: string;
@@ -4606,10 +4608,14 @@ export interface components {
             status: string;
             /** Format: int32 */
             quantity: number | string;
+            /** Format: int64 */
+            totalAmount: number | string;
         };
         GuestBatchReceipt: {
             id: string;
             status: string;
+            /** Format: int64 */
+            totalAmount?: null | number | string;
             progress?: null | components["schemas"]["GuestBatchProgress"];
         };
         BillAdjustment: {

@@ -46,8 +46,17 @@ internal sealed class EfOrderStore(SalesDbContext db, IBusinessAudit audit) : IO
                                   join order in db.Orders on batch.DonHangId equals order.Id
                                   where batch.KhoaYeuCau == requestKey && batch.QuyenTruyCapKhachId == session.GrantId &&
                                       order.PhienSuDungId == session.SessionId
-                                  select new { batch.Id, batch.TrangThai }).SingleOrDefaultAsync(ct);
-            return previous is null ? null : GuestBatchReceipt.From(previous.Id, previous.TrangThai);
+                                  select new
+                                  {
+                                      batch.Id,
+                                      batch.TrangThai,
+                                      TotalAmount = batch.Portions.Sum(portion => portion.GiaMonChot) +
+                                          batch.Portions.SelectMany(portion => portion.Options).Sum(option => option.GiaCongChot)
+                                  }).SingleOrDefaultAsync(ct);
+            return previous is null ? null : GuestBatchReceipt.From(previous.Id, previous.TrangThai) with
+            {
+                TotalAmount = previous.TotalAmount
+            };
         }
 
         public Task<long?> FindGuestBatchOrderIdAsync(GuestSalesSession session, long batchId, CancellationToken ct) =>

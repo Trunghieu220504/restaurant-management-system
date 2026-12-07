@@ -11,6 +11,7 @@ public sealed record GuestBatchProgress(string Status, int Total, int Served, in
 
 public sealed record GuestBatchReceipt(string Id, string Status)
 {
+    public long? TotalAmount { get; init; }
     public GuestBatchProgress? Progress { get; init; }
     public static GuestBatchReceipt From(long id, string status) => new(id.ToString(CultureInfo.InvariantCulture), status);
 }
@@ -80,7 +81,10 @@ public sealed class GuestOrderService(IOrderStore store, ISalesDayGate days, IGu
         if (added.Value is not { } batch) return ServiceResult<GuestBatchReceipt>.Fail(added.Error!);
         if (existing is null) tx.Add(order);
         return await OrderService.SaveAndCommitAsync(tx, () =>
-            ServiceResult<GuestBatchReceipt>.Ok(GuestBatchReceipt.From(batch.Id, batch.TrangThai)), ct);
+            ServiceResult<GuestBatchReceipt>.Ok(GuestBatchReceipt.From(batch.Id, batch.TrangThai) with
+            {
+                TotalAmount = batch.Portions.Sum(portion => portion.GiaMonChot + portion.Options.Sum(option => option.GiaCongChot))
+            }), ct);
     }
 
     /// <summary>
