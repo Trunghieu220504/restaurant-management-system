@@ -12315,7 +12315,8 @@
         "required": [
           "id",
           "createdAt",
-          "items"
+          "items",
+          "totalAmount"
         ],
         "type": "object",
         "properties": {
@@ -12331,6 +12332,14 @@
             "items": {
               "$ref": "#/components/schemas/GuestOrderItem"
             }
+          },
+          "totalAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -12339,7 +12348,8 @@
           "name",
           "variant",
           "status",
-          "quantity"
+          "quantity",
+          "totalAmount"
         ],
         "type": "object",
         "properties": {
@@ -12359,6 +12369,14 @@
               "string"
             ],
             "format": "int32"
+          },
+          "totalAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -12374,6 +12392,15 @@
           },
           "status": {
             "type": "string"
+          },
+          "totalAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           },
           "progress": {
             "oneOf": [

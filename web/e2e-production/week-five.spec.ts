@@ -38,7 +38,9 @@ test("verified guest retries a limited batch and tracks it at 360px", async ({
         expect(r.request().postDataJSON().lines).toEqual([portion, portion]);
         if (keys.length === 1)
             return r.fulfill({ status: 429, headers: { "Retry-After": "1" } });
-        return r.fulfill({ json: { id: "batch", status: "CHO_XAC_NHAN" } });
+        return r.fulfill({
+            json: { id: "batch", status: "CHO_XAC_NHAN", totalAmount: 65000 },
+        });
     });
     await page.route(api + "batches/batch", (r) =>
         r.fulfill({ json: { id: "batch", status: "DA_XAC_NHAN" } }),
@@ -56,6 +58,12 @@ test("verified guest retries a limited batch and tracks it at 360px", async ({
     );
     await send.click();
     await expect(page.getByText("Đợt vừa gửi · Đã xác nhận")).toBeVisible();
+    await expect(page.getByText("Giá trị đợt vừa gửi 65.000 đ")).toBeVisible();
+    await expect(page.getByText("Tổng cộng 0 đ", { exact: true })).toHaveCount(
+        0,
+    );
+    await page.reload();
+    await expect(page.getByText("Giá trị đợt vừa gửi 65.000 đ")).toBeVisible();
     expect(keys[0]).toMatch(
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
     );
@@ -119,18 +127,21 @@ test("guest can reopen table order history after scanning again in a new tab", a
                           {
                               id: "1",
                               createdAt: "2026-12-06T08:30:00Z",
+                              totalAmount: 80000,
                               items: [
                                   {
                                       name: "Trà đào",
                                       variant: "Ly",
                                       quantity: 1,
                                       status: "DA_PHUC_VU",
+                                      totalAmount: 30000,
                                   },
                                   {
                                       name: "Bún bò",
                                       variant: "Tô",
                                       quantity: 1,
                                       status: "DANG_LAM",
+                                      totalAmount: 50000,
                                   },
                               ],
                           },
@@ -172,6 +183,10 @@ test("guest can reopen table order history after scanning again in a new tab", a
         history.getByRole("listitem").filter({ hasText: "Trà đào" }),
     ).toContainText("Đã phục vụ");
     await expect(
+        history.getByText("Giá trị đợt gọi món 80.000 đ"),
+    ).toBeVisible();
+    await expect(history.getByText("50.000 đ", { exact: true })).toBeVisible();
+    await expect(
         history.getByRole("listitem").filter({ hasText: "Bún bò" }),
     ).toContainText("Đang chế biến");
 
@@ -183,6 +198,7 @@ test("guest can reopen table order history after scanning again in a new tab", a
     await expect(
         rescanned.getByText("Tổng cộng 0 đ", { exact: true }),
     ).toBeVisible();
+    await expect(rescanned.getByText(/^Giá trị đợt vừa gửi/)).toHaveCount(0);
     await rescanned
         .getByRole("button", { name: "Đơn hàng", exact: true })
         .click();
