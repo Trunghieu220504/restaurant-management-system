@@ -382,7 +382,7 @@ export function KitchenLive({
                     <h2 className="text-xl font-semibold">
                         {servingOnly ? "Món chờ giao" : stationTitle}
                     </h2>
-                    {(stationKey !== "BAR" || connection !== "live") && (
+                    {(servingOnly || connection !== "live") && (
                         <p role="status">
                             {connection === "live"
                                 ? "Đã kết nối thời gian thực"
