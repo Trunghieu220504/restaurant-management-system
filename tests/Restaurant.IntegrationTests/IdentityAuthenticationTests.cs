@@ -10,6 +10,21 @@ namespace Restaurant.IntegrationTests;
 public sealed class IdentityAuthenticationTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]
+    public async Task Throttled_refresh_reports_when_to_retry()
+    {
+        using var isolated = new ApiFactory();
+        using var client = isolated.CreateClient();
+        for (var i = 0; i < 30; i++)
+        {
+            using var denied = await client.PostAsync("/api/identity/refresh", null);
+            Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        }
+        using var limited = await client.PostAsync("/api/identity/refresh", null);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.InRange(limited.Headers.RetryAfter?.Delta?.TotalSeconds ?? 0, 1, 60);
+    }
+
+    [Fact]
     public async Task Login_rejects_invalid_input_without_accessing_database()
     {
         using var client = factory.CreateClient();
