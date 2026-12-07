@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Eye, EyeOff, QrCode } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { RestaurantLogo } from "@/components/restaurant-logo";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -174,13 +173,6 @@ export default function LoginPage() {
                         {loading ? "Đang đăng nhập…" : "Đăng nhập"}
                     </Button>
                 </form>
-                <Link
-                    href="/guest"
-                    className="flex min-h-11 items-center justify-center gap-2 text-sm text-muted-foreground"
-                >
-                    <QrCode aria-hidden="true" size={18} />
-                    Thực đơn tại bàn
-                </Link>
             </div>
         </main>
     );
