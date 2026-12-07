@@ -2,6 +2,7 @@ import { ValidatedInput } from "@/components/ui/validated-control";
 import { createRequestKey } from "@/lib/request-key";
 import { displayDate } from "@/lib/vietnam-date";
 import { useState } from "react";
+import { useRevealEditor } from "@/lib/use-reveal-editor";
 import { ListOrdered } from "lucide-react";
 import styles from "./orders.module.css";
 import type { Batch, StaffOrder } from "./batches";
@@ -28,6 +29,7 @@ function BatchDetail({
     const [count, setCount] = useState(1);
     const [editing, setEditing] = useState(false);
     const [note, setNote] = useState("");
+    const formRef = useRevealEditor();
     const { user } = useAuth();
     // Draft batches have no kitchen ticket to prove a confirmed portion is still unstarted.
     const allowed =
@@ -79,6 +81,13 @@ function BatchDetail({
                     )}
                     {lineId === l.id && allowed && (
                         <form
+                            key={editing ? "edit" : "cancel"}
+                            ref={formRef}
+                            tabIndex={-1}
+                            data-inline-editor
+                            aria-label={
+                                editing ? "Sửa phần món" : "Hủy phần món"
+                            }
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 if (

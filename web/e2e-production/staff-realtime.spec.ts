@@ -224,6 +224,13 @@ test("two browsers see a transferred session, availability and portion changes w
         const live = (p: Page) =>
             p.getByRole("region", { name: "Phần món trên đơn đang mở" });
         await live(page).getByRole("button", { name: "Sửa ghi chú" }).click();
+        const noteEditor = live(page).getByRole("form", {
+            name: "Sửa ghi chú",
+        });
+        await expect(noteEditor).toBeFocused();
+        await expect(
+            noteEditor.getByLabel("Ghi chú chế biến"),
+        ).toBeInViewport();
         await live(page).getByLabel("Ghi chú chế biến").fill("Ít hành");
         await live(page).getByRole("button", { name: "Lưu thay đổi" }).click();
         await withinBudget("edit", () =>

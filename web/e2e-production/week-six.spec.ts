@@ -193,6 +193,11 @@ test("manage a subordinate account and sign in with its reset password", async (
     ).toBeLessThanOrEqual(360);
     await page.screenshot({ path: join(tmpdir(), "bao-six-accounts-360.png") });
     await row.getByRole("button", { name: "Đổi vai trò" }).click();
+    const accountEditor = page.getByRole("form", {
+        name: "Đổi vai trò nhanvien06",
+    });
+    await expect(accountEditor).toBeFocused();
+    await expect(accountEditor.getByRole("heading")).toBeInViewport();
     await page.getByLabel("Bar", { exact: true }).check();
     await page.getByRole("button", { name: "Xác nhận" }).click();
     await expect(row).toContainText("Bar");

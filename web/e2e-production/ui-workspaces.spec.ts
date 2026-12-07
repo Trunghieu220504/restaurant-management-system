@@ -1789,6 +1789,9 @@ test("staff edits both invoice discount modes, exports and copies back to checko
         page.getByRole("main").getByText("Phở bò", { exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Chỉnh sửa" }).click();
+    const discountEditor = page.getByRole("form", { name: "Giảm giá hóa đơn" });
+    await expect(discountEditor).toBeFocused();
+    await expect(discountEditor.getByText("Giảm giá hóa đơn")).toBeInViewport();
     await page.getByRole("radio", { name: "Theo %" }).check();
     await page.getByLabel("Phần trăm giảm giá").fill("12,5");
     await page.getByRole("button", { name: "Lưu", exact: true }).click();
