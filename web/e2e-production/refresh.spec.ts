@@ -16,6 +16,12 @@ test("production bundle restores a session through refresh", async ({
     await page.route("**/api/identity/refresh", (route) => {
         refreshCalls++;
         expect(route.request().method()).toBe("POST");
+        if (refreshCalls === 2)
+            return route.fulfill({
+                status: 429,
+                headers: { "Retry-After": "1" },
+            });
+        if (refreshCalls > 3) return route.fulfill({ status: 401 });
         return route.fulfill({
             json: {
                 accessToken: "build-smoke-access",
@@ -38,9 +44,14 @@ test("production bundle restores a session through refresh", async ({
     await expect(page.getByLabel("Tiền mặt đầu ngày")).toBeVisible();
     expect(refreshCalls).toBe(1);
     await page.reload();
+    await expect(
+        page.getByText("Máy chủ đang bận. Hệ thống sẽ tự kết nối lại."),
+    ).toBeVisible();
     await expect(page.getByLabel("Tiền mặt đầu ngày")).toBeVisible();
-    expect(refreshCalls).toBe(2);
+    expect(refreshCalls).toBe(3);
     await expect(page).toHaveURL(/\/sales-day$/);
+    await page.reload();
+    await expect(page).toHaveURL(/\/login$/);
 });
 
 test("five concurrent expired requests share one refresh in the production bundle", async ({
@@ -56,6 +67,11 @@ test("five concurrent expired requests share one refresh in the production bundl
     });
     await page.route("**/api/identity/refresh", (route) => {
         refreshCalls++;
+        if (refreshCalls === 2)
+            return route.fulfill({
+                status: 429,
+                headers: { "Retry-After": "1" },
+            });
         return route.fulfill({
             json: {
                 accessToken: `concurrent-access-${refreshCalls}`,
@@ -73,7 +89,7 @@ test("five concurrent expired requests share one refresh in the production bundl
             return route.fulfill({ status: 401 });
         }
         if (expired) {
-            expect(token).toBe("Bearer concurrent-access-2");
+            expect(token).toBe("Bearer concurrent-access-3");
             recovered++;
         }
         return route.fulfill({ json: account });
@@ -85,13 +101,19 @@ test("five concurrent expired requests share one refresh in the production bundl
     await expect(page.getByLabel("Tiền mặt đầu ngày")).toBeVisible();
     expect(refreshCalls).toBe(1);
 
+    const openingCash = page.getByLabel("Tiền mặt đầu ngày");
+    await openingCash.fill("500");
     expired = true;
     await page.evaluate(() => {
         for (let i = 0; i < 5; i++) window.dispatchEvent(new Event("focus"));
     });
+    await expect(
+        page.getByRole("status").filter({ hasText: "Máy chủ đang bận" }),
+    ).toBeVisible();
     await expect.poll(() => recovered).toBe(5);
+    await expect(openingCash).toHaveValue("500");
     expect(rejected).toBe(5);
-    expect(refreshCalls).toBe(2); // one restore + one refresh for all five 401s
+    expect(refreshCalls).toBe(3); // one restore, one 429 and one shared retry
     await expect(page).toHaveURL(/\/sales-day$/);
 });
 
