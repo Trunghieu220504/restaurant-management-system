@@ -419,9 +419,24 @@ test("dish details use the matching demo photo until a replacement is uploaded",
         page.getByRole("button", { name: "Chi tiết món Món đã ngừng" }),
     ).toHaveCount(0);
     await categories.getByRole("button", { name: "Tất cả món" }).click();
+    await bun.scrollIntoViewIfNeeded();
+    const scrollBeforeDetail = await page.evaluate(() => window.scrollY);
     await bun.click();
-    const detail = page.getByRole("article", { name: "Bún bò", exact: true });
-    await expect(detail).toBeFocused();
+    const detail = page.getByRole("dialog", { name: "Bún bò", exact: true });
+    await expect(
+        detail.getByRole("button", { name: "Đóng chi tiết món", exact: true }),
+    ).toBeFocused();
+    await expect
+        .poll(() => page.evaluate(() => window.scrollY))
+        .toBe(scrollBeforeDetail);
+    for (let index = 0; index < 8; index++) {
+        await page.keyboard.press("Tab");
+        expect(
+            await detail.evaluate((node) =>
+                node.contains(document.activeElement),
+            ),
+        ).toBe(true);
+    }
     await expect(
         detail.getByRole("heading", { name: "Bún bò", exact: true }),
     ).toBeInViewport();
@@ -436,6 +451,12 @@ test("dish details use the matching demo photo until a replacement is uploaded",
             image.evaluate((element: HTMLImageElement) => element.naturalWidth),
         )
         .toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeHidden();
+    await expect(bun).toBeFocused();
+    await expect
+        .poll(() => page.evaluate(() => window.scrollY))
+        .toBe(scrollBeforeDetail);
     await page
         .getByRole("button", { name: "Chi tiết món Món đã ngừng" })
         .click();
@@ -443,9 +464,14 @@ test("dish details use the matching demo photo until a replacement is uploaded",
     await expect(
         page.getByText("Chưa có ảnh món", { exact: true }),
     ).toBeVisible();
+    await page
+        .getByRole("button", { name: "Đóng chi tiết", exact: true })
+        .click();
     await bun.click();
+    await page.keyboard.press("Escape");
     imageObjectKey = `menu/${folder}/${newPhoto}`;
     await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    await bun.click();
     await expect(image).toHaveAttribute(
         "src",
         new URL(`/api/public/menu-images/${folder}/${newPhoto}`, page.url())
@@ -540,6 +566,9 @@ test("catalog temporary sold-out stays active and archived history remains avail
     await expect(
         page.getByRole("heading", { name: "Món đã ngừng", exact: true }),
     ).toHaveCount(0);
+    await page
+        .getByRole("button", { name: "Đóng chi tiết", exact: true })
+        .click();
     await page.getByRole("switch", { name: "Bán Bún bò", exact: true }).click();
     await expect(
         page.getByRole("switch", { name: "Bán Bún bò", exact: true }),

@@ -1,8 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { usePermissions } from "@/components/permission-provider";
-import { Button } from "@/components/ui/button";
 import {
     catalogApi,
     describeCatalogError,
@@ -13,7 +12,7 @@ import {
 import { CatalogEditor, type Editor } from "./catalog-editor";
 import { useAvailabilityEditor } from "./availability-editor";
 import { DishBrowser } from "./dish-browser";
-import { MenuPhoto, menuPhotoSource } from "./menu-photo";
+import { DishDetailDialog } from "./dish-detail-dialog";
 
 import styles from "./catalog.module.css";
 
@@ -22,7 +21,6 @@ export function CatalogScreen() {
     const manage = can("catalog.menu.manage");
     const availability = useAvailabilityEditor();
     const [reloading, setReloading] = useState(false);
-    const detail = useRef<HTMLElement>(null);
     const [menu, setMenu] = useState<CatalogMenu | null>(null),
         [error, setError] = useState(""),
         [tab, setTab] = useState("Món ăn"),
@@ -108,15 +106,6 @@ export function CatalogScreen() {
     }
     const item = menu?.items.find((x) => x.id === selected),
         og = menu?.optionGroups.find((x) => x.id === optionSelected);
-    const itemId = item?.id;
-    useEffect(() => {
-        if (tab === "Món ăn" && itemId) revealDishDetail(detail.current);
-    }, [tab, itemId]);
-
-    function selectDish(id: string) {
-        if (id && id === selected) revealDishDetail(detail.current);
-        setSelected(id);
-    }
     const edit = (value: Editor, label: string) =>
         manage ? (
             <button
@@ -227,153 +216,41 @@ export function CatalogScreen() {
                                 onAdd={(groupId) =>
                                     setEditor({ kind: "item", groupId })
                                 }
-                                onSelect={selectDish}
+                                onSelect={setSelected}
                             />
                             {item && (
-                                <article
-                                    ref={detail}
-                                    tabIndex={-1}
-                                    aria-labelledby="dish-detail-title"
-                                    className={`${styles.detail} ${styles.dishDetail}`}
-                                >
-                                    <div className={styles.toolbar}>
-                                        <h2 id="dish-detail-title">
-                                            {item.name}
-                                        </h2>
-                                        <div className="flex flex-wrap gap-2">
-                                            {edit(
-                                                {
-                                                    kind: "item",
-                                                    existing: item,
-                                                },
-                                                "Sửa món",
-                                            )}
-                                            {manage && item.active && (
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    className="text-danger"
-                                                    onClick={() =>
-                                                        setEditor({
-                                                            kind: "archiveItem",
-                                                            existing: item,
-                                                        })
-                                                    }
-                                                >
-                                                    Xóa món
-                                                </Button>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <p>Mã: {item.code}</p>
-                                    <MenuPhoto
-                                        src={menuPhotoSource(
-                                            item.id,
-                                            item.imageObjectKey,
-                                        )}
-                                        detailName={item.name}
-                                    />
-                                    <div className={styles.toolbar}>
-                                        <h3>Biến thể & giá bán</h3>
-                                        {edit(
+                                <DishDetailDialog
+                                    key={item.id}
+                                    item={item}
+                                    menu={menu}
+                                    stock={
+                                        availability.stock.isError
+                                            ? undefined
+                                            : availability.stock.data
+                                    }
+                                    stockError={availability.stock.isError}
+                                    manage={manage}
+                                    edit={edit}
+                                    error={error}
+                                    notice={notice}
+                                    onClose={() => setSelected("")}
+                                    onRemoveGroup={(groupId) => {
+                                        void save(
                                             {
-                                                kind: "variant",
-                                                itemId: item.id,
+                                                method: "DELETE",
+                                                path: `items/${item.id}/option-groups/${groupId}`,
                                             },
-                                            "Thêm biến thể",
-                                        )}
-                                    </div>
-                                    {item.variants.map((v) => (
-                                        <div className={styles.row} key={v.id}>
-                                            <span>{v.name}</span>
-                                            <span>
-                                                {formatPrice(v.price)} ·{" "}
-                                                {v.active
-                                                    ? "Đang sử dụng"
-                                                    : "Ngừng sử dụng"}
-                                            </span>
-                                            {edit(
-                                                {
-                                                    kind: "variant",
-                                                    itemId: item.id,
-                                                    existing: v,
-                                                },
-                                                `Sửa biến thể ${v.name}`,
-                                            )}
-                                        </div>
-                                    ))}
-                                    <div className={styles.toolbar}>
-                                        <h3>Tùy chọn & topping của món</h3>
-                                        {edit(
                                             {
                                                 kind: "assignment",
                                                 itemId: item.id,
                                             },
-                                            "Gắn nhóm tùy chọn",
-                                        )}
-                                    </div>
-                                    {item.optionGroups.map((link) => {
-                                        const g = menu.optionGroups.find(
-                                            (x) => x.id === link.optionGroupId,
+                                        ).catch((failure) =>
+                                            setError(
+                                                describeCatalogError(failure),
+                                            ),
                                         );
-                                        return (
-                                            <div
-                                                className={styles.row}
-                                                key={link.optionGroupId}
-                                            >
-                                                <div>
-                                                    <strong>{g?.name}</strong>
-                                                    <p>
-                                                        Chọn{" "}
-                                                        {link.minSelections}–
-                                                        {link.maxSelections} ·{" "}
-                                                        {g?.options
-                                                            .filter(
-                                                                (o) => o.active,
-                                                            )
-                                                            .map(
-                                                                (o) =>
-                                                                    `${o.name} (+${formatPrice(o.extraPrice)})`,
-                                                            )
-                                                            .join(", ")}
-                                                    </p>
-                                                </div>
-                                                {edit(
-                                                    {
-                                                        kind: "assignment",
-                                                        itemId: item.id,
-                                                        existing: link,
-                                                    },
-                                                    "Sửa giới hạn",
-                                                )}
-                                                {manage && (
-                                                    <button
-                                                        onClick={() => {
-                                                            void save(
-                                                                {
-                                                                    method: "DELETE",
-                                                                    path: `items/${item.id}/option-groups/${link.optionGroupId}`,
-                                                                },
-                                                                {
-                                                                    kind: "assignment",
-                                                                    itemId: item.id,
-                                                                },
-                                                            ).catch((e) =>
-                                                                setError(
-                                                                    describeCatalogError(
-                                                                        e,
-                                                                    ),
-                                                                ),
-                                                            );
-                                                        }}
-                                                    >
-                                                        Gỡ nhóm
-                                                    </button>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </article>
+                                    }}
+                                />
                             )}
                         </>
                     )}
@@ -483,16 +360,4 @@ export function CatalogScreen() {
             )}
         </section>
     );
-}
-
-function revealDishDetail(detail: HTMLElement | null) {
-    if (!detail) return;
-    const reduceMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-    ).matches;
-    detail.focus({ preventScroll: true });
-    detail.scrollIntoView({
-        block: "start",
-        behavior: reduceMotion ? "instant" : "smooth",
-    });
 }
