@@ -27,6 +27,13 @@ services:
       # Bắt buộc bật: dispatcher chuyển sự kiện Sales/Fulfillment/Catalog sang module nhận (tạo phiếu bếp/bar,
       # hủy phiếu khi hủy món, đẩy realtime). Tắt thì đợt món đã xác nhận không tới bếp. Cố ý không cho ghi đè bằng biến môi trường.
       Outbox__Enabled: "true"
+      Sepay__ApiKey: ${Sepay__ApiKey:-}
+      Sepay__BankName: ${Sepay__BankName:-}
+      Sepay__AccountNumber: ${Sepay__AccountNumber:-}
+      Sepay__AccountName: ${Sepay__AccountName:-}
+      Sepay__CodePrefix: ${Sepay__CodePrefix:-}
+      Sepay__QrBaseUrl: ${Sepay__QrBaseUrl:-}
+      Sepay__ServiceActorId: ${Sepay__ServiceActorId:-}
       Outbox__PollSeconds: "1"
     restart: unless-stopped
     networks: [private]

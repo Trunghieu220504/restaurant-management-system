@@ -44,6 +44,7 @@ GET /api/audit/logs requires an active authenticated Manager role using live Ide
 | Query                 | Meaning                                                                                                                 |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | actorId               | Optional non-empty dashed UUID (D format)                                                                               |
+| sourceModule          | Optional exact source module name, such as `Billing`. Applies before counting and pagination.                       |
 | entityType / entityId | Optional bounded identifiers; all filters combine with AND                                                              |
 | fromUtc / toUtc       | Optional ISO 8601 UTC, Z or +00:00, optional 1–7 fraction digits; inclusive start/exclusive end; start must precede end |
 | page / pageSize       | Defaults 1/20; positive decimal integers, pageSize at most 100; reject offset overflow                                  |

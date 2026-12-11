@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Eye, EyeOff, QrCode, UtensilsCrossed } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
+import { RestaurantLogo } from "@/components/restaurant-logo";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,17 +50,14 @@ export default function LoginPage() {
     return (
         <main className="login-page">
             <section className="login-brand" aria-label="Restaurant OS">
-                <UtensilsCrossed aria-hidden="true" size={42} />
+                <RestaurantLogo large />
                 <h2>Restaurant OS</h2>
                 <p>Quản lý vận hành nhà hàng</p>
             </section>
             <div className="login-form w-full space-y-7">
                 <header className="space-y-3 text-center">
-                    <p className="flex items-center justify-center gap-2 font-semibold">
-                        <UtensilsCrossed
-                            aria-hidden="true"
-                            className="size-8 rounded-md bg-primary p-1.5 text-white"
-                        />
+                    <p className="login-form-brand flex items-center justify-center gap-2 font-semibold">
+                        <RestaurantLogo />
                         Restaurant OS
                     </p>
                     <h1 className="text-2xl font-semibold">Đăng nhập</h1>
@@ -119,7 +116,7 @@ export default function LoginPage() {
                             />
                             <button
                                 type="button"
-                                className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md text-muted-foreground"
+                                className="login-password-toggle absolute top-0 right-0 grid size-11 place-items-center rounded-md"
                                 aria-label={
                                     showPassword
                                         ? "Ẩn mật khẩu"
@@ -169,17 +166,13 @@ export default function LoginPage() {
                             {error}
                         </p>
                     )}
-                    <Button className="w-full min-h-11" disabled={loading}>
+                    <Button
+                        className="login-submit min-h-11 w-full"
+                        disabled={loading}
+                    >
                         {loading ? "Đang đăng nhập…" : "Đăng nhập"}
                     </Button>
                 </form>
-                <Link
-                    href="/guest"
-                    className="flex min-h-11 items-center justify-center gap-2 text-sm text-muted-foreground"
-                >
-                    <QrCode aria-hidden="true" size={18} />
-                    Thực đơn tại bàn
-                </Link>
             </div>
         </main>
     );

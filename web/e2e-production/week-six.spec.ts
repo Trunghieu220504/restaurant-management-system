@@ -243,6 +243,83 @@ test("manage a subordinate account and sign in with its reset password", async (
         "nhanvien06",
     );
 });
+test("a manager confirms removing a subordinate and can retry a failed request", async ({
+    page,
+}) => {
+    const identity = await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: ["identity.subordinates.manage"],
+    });
+    const account = (id: string, userName: string, roles: string[]) => ({
+        id,
+        userName,
+        email: `${userName}@example.test`,
+        roles,
+        active: true,
+        lockedOut: false,
+    });
+    const staff = account("staff-id", "nhanvien07", ["Staff"]);
+    const protectedAccounts = [
+        account(identity.account.id, "quanly", ["Manager"]),
+        account("other-manager", "quanly-khac", ["Manager", "Staff"]),
+    ];
+    let deleted = false;
+    let attempts = 0;
+    await page.route("**/api/identity/accounts**", (route) => {
+        const req = route.request();
+        if (req.method() === "GET") {
+            const items = deleted
+                ? protectedAccounts
+                : [staff, ...protectedAccounts];
+            return route.fulfill({ json: { items, total: items.length } });
+        }
+        expect(req.method()).toBe("DELETE");
+        expect(new URL(req.url()).pathname).toBe(
+            "/api/identity/accounts/staff-id",
+        );
+        if (++attempts === 1) return route.fulfill({ status: 503, json: {} });
+        deleted = true;
+        return route.fulfill({ status: 204 });
+    });
+    await page.goto("/staff");
+    const remove = page.getByRole("button", {
+        name: "Xóa tài khoản",
+        exact: true,
+    });
+    await expect(remove).toHaveCount(1);
+    const row = page.getByRole("listitem").filter({ hasText: "nhanvien07" });
+    await row
+        .getByRole("button", { name: "Xóa tài khoản", exact: true })
+        .click();
+    await expect(
+        page.getByRole("heading", { name: "Xóa tài khoản nhanvien07" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Hủy", exact: true }).click();
+    await expect(row).toBeVisible();
+    expect(attempts).toBe(0);
+
+    await row
+        .getByRole("button", { name: "Xóa tài khoản", exact: true })
+        .click();
+    const confirm = page.getByRole("button", {
+        name: "Xác nhận xóa",
+        exact: true,
+    });
+    await confirm.click();
+    await expect(
+        page
+            .getByRole("form", { name: "Xóa tài khoản nhanvien07" })
+            .getByRole("alert"),
+    ).toContainText("Vui lòng thử lại");
+    await confirm.click();
+    await expect(page.getByText("Đã xóa tài khoản nhanvien07.")).toBeVisible();
+    await expect(
+        page.getByRole("heading", { name: "Danh sách tài khoản (2)" }),
+    ).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await expect(remove).toHaveCount(0);
+});
+
 test("reports distinguish loading, retryable API errors and empty results", async ({
     page,
 }) => {

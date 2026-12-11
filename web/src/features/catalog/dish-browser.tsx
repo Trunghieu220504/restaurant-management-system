@@ -4,13 +4,14 @@ import { formatPrice, type CatalogMenu } from "./api";
 import { isSoldOut, unavailableItem } from "./availability";
 import {
     AvailabilityEditor,
-    useAvailabilityEditor,
+    type useAvailabilityEditor,
 } from "./availability-editor";
-import { MenuPhoto, PhotoUpload } from "./menu-photo";
+import { MenuPhoto, menuPhotoSource, PhotoUpload } from "./menu-photo";
 import s from "./catalog.module.css";
 
 export function DishBrowser({
     menu,
+    availability,
     manage,
     canChangeStock,
     refresh,
@@ -18,27 +19,40 @@ export function DishBrowser({
     onSelect,
 }: {
     menu: CatalogMenu;
+    availability: ReturnType<typeof useAvailabilityEditor>;
     manage: boolean;
     canChangeStock: boolean;
     refresh: () => Promise<void>;
-    onAdd: () => void;
+    onAdd: (groupId?: string) => void;
     onSelect: (id: string) => void;
 }) {
     const [groupId, setGroup] = useState("");
     const [search, setSearch] = useState("");
     const [lifecycle, setLifecycle] = useState("active");
-    const { stock, write } = useAvailabilityEditor();
+    const { stock, write } = availability;
     const groups = new Map(menu.groups.map((g) => [g.id, g]));
     const currentGroup = groups.get(groupId);
     const query = search.trim().toLocaleLowerCase("vi");
-    const items = menu.items.filter(
+    const groupsWithItems = new Set(
+        menu.items
+            .filter(
+                (item) =>
+                    lifecycle === "all" ||
+                    item.active === (lifecycle === "active"),
+            )
+            .map((item) => item.groupId),
+    );
+    const matchingItems = menu.items.filter(
         (item) =>
-            (lifecycle === "all" ||
-                (lifecycle === "active" ? item.active : !item.active)) &&
             (!currentGroup || item.groupId === currentGroup.id) &&
             (item.name + " " + item.code)
                 .toLocaleLowerCase("vi")
                 .includes(query),
+    );
+    const activeCount = matchingItems.filter((item) => item.active).length;
+    const items = matchingItems.filter(
+        (item) =>
+            lifecycle === "all" || item.active === (lifecycle === "active"),
     );
     const snapshot = stock.isError ? undefined : stock.data;
     const day = snapshot?.businessDayId;
@@ -47,29 +61,41 @@ export function DishBrowser({
             <nav className={s.categories} aria-label="Lọc theo nhóm món">
                 <h2>Danh mục</h2>
                 <div>
-                    {[{ id: "", name: "Tất cả món" }, ...menu.groups].map(
-                        (group) => (
-                            <button
-                                key={group.id}
-                                aria-pressed={
-                                    group.id === (currentGroup?.id ?? "")
-                                }
-                                onClick={() => {
-                                    setGroup(group.id);
-                                    onSelect("");
-                                }}
-                            >
-                                {group.name}
-                            </button>
+                    {[
+                        { id: "", name: "Tất cả món" },
+                        ...menu.groups.filter(
+                            (group) =>
+                                group.id === groupId ||
+                                groupsWithItems.has(group.id),
                         ),
-                    )}
+                    ].map((group) => (
+                        <button
+                            key={group.id}
+                            aria-pressed={group.id === (currentGroup?.id ?? "")}
+                            onClick={() => {
+                                setGroup(group.id);
+                                onSelect("");
+                            }}
+                        >
+                            {group.name}
+                        </button>
+                    ))}
                 </div>
             </nav>
             <section className={s.dishPanel} aria-label="Danh sách món">
                 <div className={s.dishHeader}>
                     <h2>{currentGroup?.name ?? "Tất cả món"}</h2>
                     {manage && (
-                        <button className={s.primary} onClick={onAdd}>
+                        <button
+                            className={s.primary}
+                            onClick={() =>
+                                onAdd(
+                                    currentGroup?.active
+                                        ? currentGroup.id
+                                        : undefined,
+                                )
+                            }
+                        >
                             Thêm món
                         </button>
                     )}
@@ -88,17 +114,13 @@ export function DishBrowser({
                 </label>
                 <div className={s.lifecycle} aria-label="Vòng đời món">
                     {[
-                        [
-                            "active",
-                            "Đang dùng",
-                            menu.items.filter((item) => item.active).length,
-                        ],
+                        ["active", "Đang dùng", activeCount],
                         [
                             "inactive",
                             "Ngừng dùng",
-                            menu.items.filter((item) => !item.active).length,
+                            matchingItems.length - activeCount,
                         ],
-                        ["all", "Tất cả", menu.items.length],
+                        ["all", "Tất cả", matchingItems.length],
                     ].map(([value, label, count]) => (
                         <button
                             type="button"
@@ -130,6 +152,10 @@ export function DishBrowser({
                 {day === null && <p>Chưa mở ngày bán.</p>}
                 <div className={s.grid}>
                     {items.map((item) => {
+                        const photo = menuPhotoSource(
+                            item.id,
+                            item.imageObjectKey,
+                        );
                         const group = groups.get(item.groupId);
                         const active = item.active && group?.active;
                         const sold =
@@ -158,10 +184,8 @@ export function DishBrowser({
                                 data-muted={!active || unavailable}
                             >
                                 <div className={s.dishPhoto}>
-                                    {item.imageObjectKey ? (
-                                        <MenuPhoto
-                                            objectKey={item.imageObjectKey}
-                                        />
+                                    {photo ? (
+                                        <MenuPhoto src={photo} />
                                     ) : (
                                         <Utensils
                                             size={30}

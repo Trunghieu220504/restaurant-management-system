@@ -182,7 +182,12 @@ public sealed class SeatingSessions(
                 });
                 await db.SaveChangesAsync(ct);
                 await audit.AppendAsync(new("Seating", operation, "PhienSuDung", SeatingRules.Number(session.Id),
-                    actor, session.NgayBanId, reason), ct);
+                    actor, session.NgayBanId, operation switch
+                    {
+                        "MO_PHIEN" => $"SESSION_OPENED table={session.BanHienTaiId} state=NONE->ACTIVE",
+                        "DONG_PHIEN" => $"SESSION_CLOSED table={session.BanHienTaiId} state=ACTIVE->CLOSED",
+                        _ => reason
+                    }), ct);
                 await tx.CommitAsync(ct);
                 return SeatingResult<SessionDto>.Ok(Map(session));
             }

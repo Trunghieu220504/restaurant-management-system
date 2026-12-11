@@ -5,6 +5,7 @@ using Restaurant.Modules.Identity.Application.Authorization;
 using Restaurant.Modules.Identity.Domain;
 using Restaurant.Modules.Identity.Infrastructure.Persistence;
 using Restaurant.Shared.Contracts;
+using static Restaurant.Modules.Identity.Infrastructure.Persistence.IdentityDbContext;
 
 namespace Restaurant.Modules.Identity.Infrastructure.Accounts;
 
@@ -32,7 +33,7 @@ public sealed class AccountManagement(
         var scope = await ScopeOfAsync(actorId, cancellationToken);
         if (scope == Scope.None) return Fail<AccountPage>(AccountErrors.Forbidden);
 
-        var accounts = db.Users.AsNoTracking();
+        var accounts = db.Users.AsNoTracking().Where(u => EF.Property<DateTime?>(u, DeletedAtProperty) == null);
         if (scope == Scope.Subordinates)
         {
             var allowed = AccountRoles.Subordinate.ToArray();
@@ -75,7 +76,8 @@ public sealed class AccountManagement(
     {
         var scope = await ScopeOfAsync(actorId, cancellationToken);
         if (scope == Scope.None) return Fail<AccountDto>(AccountErrors.Forbidden);
-        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == accountId, cancellationToken);
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(
+            u => u.Id == accountId && EF.Property<DateTime?>(u, DeletedAtProperty) == null, cancellationToken);
         if (user is null) return Fail<AccountDto>(AccountErrors.NotFound);
         var roles = await RolesOfAsync(accountId, cancellationToken);
         if (!InScope(scope, roles)) return Fail<AccountDto>(AccountErrors.OutOfScope);
@@ -174,16 +176,41 @@ public sealed class AccountManagement(
         return AccountResult<AccountDto>.Ok(await ToDtoAsync(target.User, target.Roles, cancellationToken));
     }
 
+    public async Task<AccountResult<AccountDto>> DeleteSubordinateAsync(Guid actorId, Guid accountId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var (target, error) = await OpenTargetAsync(actorId, accountId, forbidSelf: true, cancellationToken, includeDeleted: true);
+        if (target is null) return Fail<AccountDto>(error!);
+        if (!(await RolesOfAsync(actorId, cancellationToken)).Contains(AccountRoles.Manager))
+            return Fail<AccountDto>(AccountErrors.Forbidden);
+        if (target.Roles.Length == 0 || !InScope(Scope.Subordinates, target.Roles))
+            return Fail<AccountDto>(AccountErrors.OutOfScope);
+
+        var entry = db.Entry(target.User);
+        if (entry.Property<DateTime?>(DeletedAtProperty).CurrentValue is null)
+        {
+            entry.Property<DateTime?>(DeletedAtProperty).CurrentValue = clock.GetUtcNow().UtcDateTime;
+            entry.Property<bool>("IsActive").CurrentValue = false;
+            await db.SaveChangesAsync(cancellationToken);
+            await RevokeAllSessionsAsync(accountId, cancellationToken);
+            await audit.AppendAsync(new BusinessAuditEntry("Identity", "account.delete", "Account", accountId.ToString(), actorId),
+                cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return AccountResult<AccountDto>.Ok(await ToDtoAsync(target.User, target.Roles, cancellationToken));
+    }
+
     /// <summary>Locks, checks what the caller may do, finds the target and checks it is within the caller's reach.</summary>
     private async Task<(Target? Target, string? Error)> OpenTargetAsync(
-        Guid actorId, Guid accountId, bool forbidSelf, CancellationToken cancellationToken)
+        Guid actorId, Guid accountId, bool forbidSelf, CancellationToken cancellationToken, bool includeDeleted = false)
     {
         await db.LockAccountAdministrationAsync(cancellationToken);
         var scope = await ScopeOfAsync(actorId, cancellationToken);
         if (scope == Scope.None) return (null, AccountErrors.Forbidden);
         if (forbidSelf && actorId == accountId) return (null, AccountErrors.SelfChange);
         await db.LockUserAsync(accountId, cancellationToken);
-        var user = await db.Users.AsTracking().SingleOrDefaultAsync(u => u.Id == accountId, cancellationToken);
+        var user = await db.Users.AsTracking().SingleOrDefaultAsync(
+            u => u.Id == accountId && (includeDeleted || EF.Property<DateTime?>(u, DeletedAtProperty) == null), cancellationToken);
         if (user is null) return (null, AccountErrors.NotFound);
         var roles = await RolesOfAsync(accountId, cancellationToken);
         return InScope(scope, roles) ? (new Target(user, roles, scope), null) : (null, AccountErrors.OutOfScope);

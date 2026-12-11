@@ -94,7 +94,7 @@
     border-radius: 14px;
     padding: 18px 14px;
     position: sticky;
-    top: 88px;
+    top: calc(88px + var(--safe-top));
 }
 .order-list > ul {
     display: grid;
@@ -193,7 +193,7 @@
     border: 1px solid var(--border);
     border-radius: 14px;
     position: sticky;
-    top: 88px;
+    top: calc(88px + var(--safe-top));
 }
 .order-detail > section > header h2 {
     font-size: 16px;
@@ -387,9 +387,6 @@
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 }
 /* Overview separates operational figures, current work and shortcuts. */
-.overview-workspace > section[aria-label="Công việc ngày bán"] {
-    background: transparent;
-}
 .overview-workspace dl {
     border: 0;
     padding: 0;
@@ -704,11 +701,18 @@
     gap: 20px;
 }
 .guest-checkout {
+    bottom: var(--safe-bottom);
     border: 1px solid #c4ddd0;
     border-radius: 14px;
     padding: 18px 22px;
     box-shadow: 0 6px 35px #163e2b12;
     width: calc(100% - 32px);
+}
+@media (max-height: 480px) {
+    .guest-header,
+    .guest-checkout {
+        position: static;
+    }
 }
 .guest-checkout > button {
     width: 100%;

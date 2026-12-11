@@ -51,7 +51,7 @@ public static class AccountErrors
     public const string OutOfScope = "identity.account.out_of_scope";
     /// <summary>A Manager tried to hand out Admin or Manager.</summary>
     public const string RoleNotAllowed = "identity.account.role_not_allowed";
-    /// <summary>Roles, activation and password reset cannot be applied to one's own account.</summary>
+    /// <summary>Account administration changes cannot be applied to one's own account.</summary>
     public const string SelfChange = "identity.account.self_change";
     public const string UserNameTaken = "identity.account.user_name_taken";
     public const string EmailTaken = "identity.account.email_taken";
@@ -84,6 +84,8 @@ public interface IAccountManagement
     Task<AccountResult<AccountDto>> CreateAsync(Guid actorId, CreateAccountRequest request, CancellationToken cancellationToken);
     Task<AccountResult<AccountDto>> SetRolesAsync(Guid actorId, Guid accountId, SetRolesRequest request, CancellationToken cancellationToken);
     Task<AccountResult<AccountDto>> SetActiveAsync(Guid actorId, Guid accountId, bool active, CancellationToken cancellationToken);
+    /// <summary>Removes a subordinate from account management and ends their login sessions while retaining their identity for history.</summary>
+    Task<AccountResult<AccountDto>> DeleteSubordinateAsync(Guid actorId, Guid accountId, CancellationToken cancellationToken);
     /// <summary>Sets a new password, ends every session of the account and clears its lockout.</summary>
     Task<AccountResult<AccountDto>> ResetPasswordAsync(Guid actorId, Guid accountId, ResetPasswordRequest request, CancellationToken cancellationToken);
 }

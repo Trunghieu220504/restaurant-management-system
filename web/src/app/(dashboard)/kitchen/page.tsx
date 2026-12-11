@@ -11,10 +11,12 @@ export default function KitchenPage() {
         "fulfillment.bar.process",
     ].filter(can);
     return (
-        <section className="min-w-0 space-y-4">
-            <h1 className="text-2xl font-semibold">Phiếu chế biến</h1>
+        <div className="redesign-page">
+            <header className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-2xl font-semibold">Phiếu chế biến</h1>
+                <KitchenIncidents />
+            </header>
             <KitchenLive permissions={permissions} />
-            <KitchenIncidents />
-        </section>
+        </div>
     );
 }

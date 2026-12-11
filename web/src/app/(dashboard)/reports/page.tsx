@@ -31,7 +31,8 @@ export default function Reports() {
                 <Link href="/more">Về mục Thêm</Link>
             </header>
             <form
-                className="space-y-3 border-y py-4"
+                className={`${s.card} space-y-3`}
+                aria-labelledby="report-range-title"
                 onSubmit={(e) => {
                     e.preventDefault();
                     const first = isoDate(from),
@@ -45,6 +46,7 @@ export default function Reports() {
                     if (first === start && last === end) result.reload();
                 }}
             >
+                <h2 id="report-range-title">Kỳ báo cáo</h2>
                 <div className={s.toolbar}>
                     <VietnamDateField
                         label="Từ ngày"

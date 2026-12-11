@@ -86,6 +86,14 @@
     color: white;
     border-color: #115e59;
 }
+.page button.deleteAction {
+    color: #9f2222;
+}
+.page button.danger {
+    background: #9f2222;
+    border-color: #9f2222;
+    color: white;
+}
 .page button:disabled {
     opacity: 0.55;
 }

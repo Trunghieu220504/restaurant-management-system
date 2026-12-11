@@ -4,26 +4,69 @@ import { useState } from "react";
 import { authFetch } from "@/lib/auth/auth-client";
 import type { MenuItem } from "./api";
 import styles from "./catalog.module.css";
+import { demoMenuPhotos } from "./demo-menu-photos";
 
-export function MenuPhoto({ objectKey }: { objectKey?: string | null }) {
+export function menuPhotoSource(itemId: string, objectKey?: string | null) {
+    const id = itemId.replaceAll("-", "").toLowerCase();
+    const demo = /^[a-f0-9]{32}$/.test(id) ? demoMenuPhotos[id] : undefined;
+    if (
+        demo &&
+        (objectKey ?? null) ===
+            (demo.previous ? `menu/${id}/${demo.previous}` : null)
+    ) {
+        return demo.photo ? `/images/demo-menu/${demo.photo}.webp` : null;
+    }
     const match = /^menu\/([a-f0-9]{32})\/([a-f0-9]{64}\.(?:webp|jpg))$/.exec(
         objectKey ?? "",
     );
-    if (!match)
+    return match ? `/api/public/menu-images/${match[1]}/${match[2]}` : null;
+}
+
+export function MenuPhoto({
+    src,
+    detailName,
+}: {
+    src: string | null;
+    detailName?: string;
+}) {
+    return <MenuPhotoContent key={src} src={src} detailName={detailName} />;
+}
+
+function MenuPhotoContent({
+    src,
+    detailName,
+}: {
+    src: string | null;
+    detailName?: string;
+}) {
+    const [failed, setFailed] = useState(false);
+    if (!src || failed)
         return (
-            <span className="menu-photo-empty" aria-hidden="true">
-                <UtensilsCrossed size={28} />
+            <span
+                className={
+                    detailName ? styles.detailPhotoEmpty : "menu-photo-empty"
+                }
+                aria-hidden={detailName ? undefined : true}
+            >
+                <UtensilsCrossed size={28} aria-hidden="true" />
+                {detailName &&
+                    (failed ? "Không tải được ảnh món" : "Chưa có ảnh món")}
             </span>
         );
     return (
         <Image
             unoptimized
             loading="lazy"
-            width={160}
-            height={120}
-            alt=""
-            src={`/api/public/menu-images/${match[1]}/${match[2]}`}
-            className="aspect-[4/3] w-24 shrink-0 rounded-md object-cover"
+            width={detailName ? 480 : 160}
+            height={detailName ? 360 : 120}
+            alt={detailName ?? ""}
+            src={src}
+            onError={() => setFailed(true)}
+            className={
+                detailName
+                    ? styles.detailPhoto
+                    : "aspect-[4/3] w-24 shrink-0 rounded-md object-cover"
+            }
         />
     );
 }

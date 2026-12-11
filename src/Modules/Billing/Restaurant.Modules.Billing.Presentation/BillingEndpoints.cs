@@ -13,18 +13,31 @@ public static class BillingEndpoints
         var billing = endpoints.MapGroup("/api/billing").WithTags("Billing").RequireAuthorization();
         var read = billing.MapGroup("").RequireAuthorization(policy => policy.RequireClaim("permission",
             "billing.payments.collect", "billing.waivers.approve"));
-        read.MapGet("/invoices/{id:long}", async (long id, IBillingLedger ledger, CancellationToken ct) =>
-            await ledger.FindAsync(id, ct) is { } invoice ? Results.Ok(invoice) : Problem("billing.invoice.not_found", 404))
+        read.MapGet("/invoices/{id:long}", (long id, IBillingLedger ledger, [FromServices] IInvoiceDisplayDirectory directory, CancellationToken ct) =>
+            ReadInvoiceAsync(id, ledger, directory, ct))
             .WithName("BillingInvoice").Produces<InvoiceView>();
-        read.MapGet("/orders/{orderId:long}/invoice", async (long orderId, IBillingLedger ledger, CancellationToken ct) =>
-            await ledger.ForOrderAsync(orderId, ct) is { } id ? Results.Ok(await ledger.FindAsync(id, ct)) : Problem("billing.invoice.not_found", 404))
+        read.MapGet("/orders/{orderId:long}/invoice", async (long orderId, IBillingLedger ledger, [FromServices] IInvoiceDisplayDirectory directory, CancellationToken ct) =>
+            await ReadInvoiceAsync(await ledger.ForOrderAsync(orderId, ct), ledger, directory, ct))
             .WithName("BillingOrderInvoice").Produces<InvoiceView>();
         read.MapGet("/documents/{id:long}", async (long id, IBillingLedger ledger, CancellationToken ct) =>
             await ledger.DocumentAsync(id, ct) is { } json ? Results.Content(json, "application/json") : Problem("billing.document.not_found", 404))
             .WithName("BillingDocument").Produces<PrintableBill>();
         var collect = billing.MapGroup("/invoices/{id:long}/payments").RequireAuthorization(policy => policy.RequireClaim("permission", "billing.payments.collect"));
+        var editInvoice = billing.MapGroup("").RequireAuthorization(policy => policy.RequireRole("Staff", "Manager")
+            .RequireClaim("permission", "billing.payments.collect"));
+        editInvoice.MapPut("/invoices/{id:long}/discount", (long id, SetInvoiceDiscount body, HttpContext http,
+            [FromHeader(Name = "Idempotency-Key")] string? requestKey, IBillingLedger ledger, CancellationToken ct) =>
+            Write(http, requestKey, (actor, key) => ledger.SetDiscountAsync(id, body, actor, key, ct)))
+            .WithName("BillingSetInvoiceDiscount").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+        editInvoice.MapPost("/orders/{orderId:long}/invoice/void", (long orderId, VoidInvoiceRequest body, HttpContext http,
+            [FromHeader(Name = "Idempotency-Key")] string? requestKey, [FromServices] IVoidUnpaidInvoice service, CancellationToken ct) =>
+            Write(http, requestKey, (actor, key) => service.VoidAsync(orderId, body.BusinessDayId, actor, key, body.Reason, ct)))
+            .RequireAuthorization(policy => policy.RequireClaim("permission", "sales.orders.manage"))
+            .WithName("BillingVoidUnpaidInvoice").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         collect.MapPost("", (long id, CollectPayment body, HttpContext http, [FromHeader(Name = "Idempotency-Key")] string? requestKey, IBillingLedger ledger, CancellationToken ct) =>
-            Write(http, requestKey, (actor, key) => ledger.CollectAsync(id, body, actor, key, ct))).WithName("BillingCollect").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+            Write(http, requestKey, (actor, key) => body.BankReference?.Trim().StartsWith("SePay-", StringComparison.OrdinalIgnoreCase) == true
+                ? Task.FromResult(new MoneyResult(null, "billing.input.invalid"))
+                : ledger.CollectAsync(id, body, actor, key, ct))).WithName("BillingCollect").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         collect.MapPost("/{paymentId:long}/confirm", (long id, long paymentId, TransferDecision body, HttpContext http, [FromHeader(Name = "Idempotency-Key")] string? requestKey, IBillingLedger ledger, CancellationToken ct) =>
             Write(http, requestKey, (actor, key) => ledger.DecideAsync(id, paymentId, body, true, actor, key, ct))).WithName("BillingConfirm").Produces<MoneyResult>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         collect.MapPost("/{paymentId:long}/cancel", (long id, long paymentId, TransferDecision body, HttpContext http, [FromHeader(Name = "Idempotency-Key")] string? requestKey, IBillingLedger ledger, CancellationToken ct) =>
@@ -78,6 +91,14 @@ public static class BillingEndpoints
                     ledger.ChangeRefundAsync(refundId, action.Value, new(body.BusinessDayId, body.Reference), actor, key, ct)) :
                     Task.FromResult(Problem("billing.input.invalid", 400));
             }).RequireAuthorization(p => p.RequireClaim("permission", "billing.refunds.pay")).Produces<MoneyResult>();
+    }
+
+    private static async Task<IResult> ReadInvoiceAsync(long? id, IBillingLedger ledger, IInvoiceDisplayDirectory directory, CancellationToken ct)
+    {
+        if (id is null || await ledger.FindAsync(id.Value, ct) is not { } invoice)
+            return Problem("billing.invoice.not_found", 404);
+        var collectedBy = invoice.Payments.LastOrDefault(payment => payment.Status == "THANH_CONG")?.CollectedBy;
+        return Results.Ok(invoice with { Display = await directory.FindAsync(invoice.OrderId, invoice.CreatedBy, collectedBy, ct) });
     }
 
     private static async Task<IResult> Write(HttpContext http, string? requestKey, Func<Guid, Guid, Task<MoneyResult>> action)

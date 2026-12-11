@@ -1,22 +1,30 @@
 # Guest session access and ordering
 
-Guests exchange a table invitation for a grant that allows menu access, ordering and tracking within their table session.
+## Session boundary
 
-- Staff with seating.sessions.manage issues an invitation at POST /api/seating/sessions/{id}/guest-access.
-- The invitation is random 256-bit material, stored as a SHA-256 hash, valid for ten minutes, consumed once.
-- POST /api/public/guest-access/exchange exchanges tableCode + joinCode for a random, hashed, four-hour session grant.
-- GET /api/public/guest-access/session validates Authorization: Guest <token>. Closed sessions revoke access, including after the same table is reopened for another session. Transfers keep the grant bound to its original session.
-- GET /api/public/menu preserves the existing anonymous read-only menu. A supplied Guest token must be valid, unexpired and unrevoked. No menu read authorizes session entry or ordering.
-- This preserves the merged guest UI acceptance tests that keep menu browsing available after a session closes. The planning document's menu-via-token requirement is implemented as a validated credential path alongside that existing public browsing path.
-- Menu and session reads share a 240/minute/IP limit, after trusted proxy resolution. Token rotation cannot allocate unlimited limiter partitions or bypass the limit. Exchange retains its existing IP/table limits.
-- Invalid token responses return 401 with qr.token.invalid/expired/revoked; rate rejection returns 429 with qr.rate.limited and Retry-After. Responses use no-store.
+Staff who have `seating.sessions.manage` issue a shared invitation with `POST /api/seating/sessions/{id}/guest-access`. The UI encodes the table locator in the path and the join code in the URL fragment. The fragment is removed before exchange. Never log the URL fragment, request body, authorization header or cookies.
 
-The guest UI sends its validated grant to menu requests. A valid session response exposes `canSubmitOrders`.
+New shared invitations contain 32 random bytes and a version prefix. The server stores a domain-separated SHA-256 digest. A shared code can be exchanged repeatedly until revocation or session close, subject to the table locator and business day checks. Pre-upgrade single-use invitations keep their original ten-minute expiry and consumption rules. A printed public table locator on its own only opens the read-only menu.
 
-- `POST /api/public/guest-access/batches` accepts an `Authorization: Guest <token>` header, a UUID `Idempotency-Key`, and `lines` containing one entry per portion. Sales prices the selections for the session's business day and creates a batch in `CHO_XAC_NHAN`. It creates the table's order in the same transaction when needed.
-- `GET /api/public/guest-access/batches/{id}` returns `id` and `status` for the issuing guest grant. Other guests, including guests at the same table, receive 404. Invalid, expired and revoked grants receive 401.
-- Retries with the same key and grant return the existing receipt. The submission revalidates the grant while holding the session lock, which also protects session close. Staff can confirm or reject through the existing Sales endpoints.
-- `POST /api/public/guest-access/batches/{id}/cancel` lets the issuing guest grant withdraw a batch that is still `CHO_XAC_NHAN` (ADR-02 section 5). It returns `{ id, status: "DA_HUY" }`; repeating it returns the same receipt. Another guest, another session or an unknown id receives 404; an invalid, expired or revoked grant receives 401. A batch staff already confirmed or rejected, an order that is no longer open, or a business day that is not open returns 409 (`sales.batch.not_pending`, `sales.order.not_open`, `salesday.day.not_open`). Cancelling takes the same locks as submission (day, guest session, order), so it cannot race past a staff decision or a session close.
-- Submission and cancellation share one limit of 30 requests per minute per IP; submission accepts at most 50 portions per request. Tracking shares the existing QR read limit.
+- `POST /api/public/guest-access/exchange` accepts tableCode and joinCode. Browser requests send a fresh UUID in X-Guest-Client and receive a Secure HttpOnly SameSite=Strict cookie scoped to /api/public. Other clients receive an opaque four-hour grant and send it with the Guest authorization scheme. The UUID only selects a cookie.
+- `GET /api/public/guest-access/session` validates the grant, returns the session and grant identifiers, expiry, table name, optional configured store name and submission capability. A transfer keeps the grant on the same session. Reopening a table creates a new session. Previous codes and grants cannot enter it.
+- `GET /api/public/menu` remains public. A supplied guest credential must validate. The browser guest view includes the soldOut flag for active variants. Anonymous browsing excludes unavailable variants.
 
-No migration or new secret is needed. Existing QR codes and session grants remain compatible.
+## Shared draft and history
+
+The following routes use the prefix `/api/public/guest-access`. The server derives the table and session from the grant.
+
+| Method and path | Contract |
+| --- | --- |
+| GET /cart | Current revision, items and total. A session without a draft starts with the zero UUID and no items. |
+| PUT /cart | Send revision, id, menuItemId, variantId, optionIds, note and quantity. A null id adds portions. An existing id sets an absolute quantity or removes the line at zero. The server validates Catalog data and returns the new draft. |
+| POST /batches | Submit the cartRevision and a UUID Idempotency-Key. The UI uses the current nonempty revision. The older lines request is mutually exclusive with cartRevision and never clears the shared draft. |
+| GET /batches | All guest batches for the current session and business day, newest first. Includes ordered prices, options, notes, latest kitchen state and invoice payment summary when available. Rejected and cancelled portions contribute zero. |
+| GET /batches/{id} | Legacy receipt for the issuing grant only. Other grants receive 404. |
+| POST /batches/{id}/cancel | Legacy endpoint. Submitted batches are read-only to guests. The owner receives 409 and foreign batches return 404. |
+
+All new submissions are limited to 30 portions and 10 of one dish across variants. A stale revision or changed price returns 409. The client may reapply an explicitly rejected additive change once after reading the new revision. Edits require review. A retry of an accepted request with the same grant and key returns its receipt without consuming a subsequent draft.
+
+Grant failures return 401. The IP limits per minute are 10 exchanges, 240 reads, 180 cart writes and 30 submit or cancellation requests. Exchanges also use a table limiter. Back off on 429 according to Retry-After. Guest responses use no-store.
+
+Apply the additive Sales migration `20261211000100_GuestCarts` before enabling the new client. See [workflow](../guest-qr-ordering/SESSION_WORKFLOW.md) and [test scope](../guest-qr-ordering/TEST_REPORT.md).

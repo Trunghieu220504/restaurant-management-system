@@ -25,7 +25,15 @@ public static class IncidentObligation
         if (prior is not null) return prior.HoaDonId == invoice.Id && prior.SoTien == -line.ThanhTienGoc
             ? null : "billing.incident.conflict";
         var bill = await BillingStore.ReadAsync(db, invoice, ct);
-        if (line.ThanhTienGoc > bill.Obligation) return "billing.amount.exceeds_available";
+        var restoreDiscount = Math.Max(0, line.ThanhTienGoc - bill.Obligation);
+        if (restoreDiscount > invoice.SoTienGiamGia) return "billing.amount.exceeds_available";
+        if (restoreDiscount > 0)
+        {
+            var remaining = invoice.SoTienGiamGia - restoreDiscount;
+            var restoreKey = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"fulfillment.incident-discount:{incidentId}"))[..16]);
+            await InvoiceDiscountChanges.ApplyAsync(db, invoice, remaining == 0 ? null : "VND", remaining,
+                remaining, actor, restoreKey, "Điều chỉnh giảm giá sau khi hủy món", ct);
+        }
         // Billing keys are global; do not reuse a caller key scoped only to an actor and operation in Fulfillment.
         var billingKey = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"fulfillment.incident:{incidentId}"))[..16]);
         db.Add(new DieuChinhNghiaVu

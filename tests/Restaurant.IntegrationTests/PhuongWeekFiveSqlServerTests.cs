@@ -241,7 +241,7 @@ public sealed class PhuongWeekFiveSqlServerTests : DayLedgerSqlFixture
             var revised = Assert.Single((await client.GetFromJsonAsync<List<StockCountView>>(url))!);
             using var approval = await client.PostAsJsonAsync($"{url}/{item}/approve", new ApproveCount(revised.Version!));
             Assert.Equal(role == "Manager" ? HttpStatusCode.OK : HttpStatusCode.Forbidden, approval.StatusCode);
-            foreach (var reportPath in new[] { "daily?date=2026-12-10", "range?from=2026-12-10&to=2026-12-11",
+            foreach (var reportPath in new[] { "current", "daily?date=2026-12-10", "range?from=2026-12-10&to=2026-12-11",
                 "stock?from=2026-12-10&to=2026-12-11", "items-sold?from=2026-12-10&to=2026-12-11" })
             {
                 using var report = await client.GetAsync("/api/reporting/" + reportPath);

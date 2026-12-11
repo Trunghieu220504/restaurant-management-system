@@ -28,9 +28,18 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
             {
                 table.HasCheckConstraint("CK_HoaDon_DongLuc",
                     "[DongLuc] IS NULL OR [DongLuc] >= [TaoLuc]");
+                table.HasCheckConstraint("CK_HoaDon_HuyLuc",
+                    "[HuyLuc] IS NULL OR ([DongLuc] IS NOT NULL AND [HuyLuc] = [DongLuc])");
+                table.HasCheckConstraint("CK_HoaDon_GiamGia",
+                    "[SoTienGiamGia] >= 0 AND (([KieuGiamGia] IS NULL AND [GiaTriGiamGia] = 0 AND [SoTienGiamGia] = 0) OR " +
+                    "([KieuGiamGia] IS NOT NULL AND (([KieuGiamGia] = 'VND' AND [GiaTriGiamGia] > 0 AND [GiaTriGiamGia] = FLOOR([GiaTriGiamGia])) OR " +
+                    "([KieuGiamGia] = 'PERCENT' AND [GiaTriGiamGia] > 0 AND [GiaTriGiamGia] <= 100))))");
             });
             entity.HasIndex(x => x.DonHangId).IsUnique();
             entity.Property(x => x.MaHoaDon).HasMaxLength(32).IsUnicode(false);
+            entity.Property(x => x.KieuGiamGia).HasMaxLength(7).IsUnicode(false);
+            entity.Property(x => x.GiaTriGiamGia).HasPrecision(20, 2);
+            entity.Property(x => x.SoTienGiamGia).HasPrecision(18, 0);
             entity.HasIndex(x => x.MaHoaDon).IsUnique();
             entity.HasIndex(x => x.NgayBanLapId);
             entity.Property(x => x.Version).IsRowVersion();

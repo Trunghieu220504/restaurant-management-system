@@ -28,6 +28,13 @@ services:
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT signing key}
       # Dispatcher outbox: bắt buộc bật để xác nhận đợt món tạo phiếu bếp/bar và đẩy realtime.
       Outbox__Enabled: ${OUTBOX_ENABLED:-true}
+      Sepay__ApiKey: ${Sepay__ApiKey:-}
+      Sepay__BankName: ${Sepay__BankName:-}
+      Sepay__AccountNumber: ${Sepay__AccountNumber:-}
+      Sepay__AccountName: ${Sepay__AccountName:-}
+      Sepay__CodePrefix: ${Sepay__CodePrefix:-}
+      Sepay__QrBaseUrl: ${Sepay__QrBaseUrl:-}
+      Sepay__ServiceActorId: ${Sepay__ServiceActorId:-}
       Outbox__PollSeconds: ${OUTBOX_POLL_SECONDS:-1}
       MenuImages__AccountId: ${MenuImages__AccountId:-}
       MenuImages__Bucket: ${MenuImages__Bucket:-}

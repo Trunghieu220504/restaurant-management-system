@@ -40,7 +40,7 @@ import {
 } from "./batches";
 import { BatchList } from "./batch-list";
 import { ItemPicker } from "./item-picker";
-import { MenuPhoto } from "@/features/catalog/menu-photo";
+import { MenuPhoto, menuPhotoSource } from "@/features/catalog/menu-photo";
 import { LiveQueryScope, liveInterval } from "@/lib/realtime/live-query";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -424,6 +424,10 @@ function Workspace({ account }: { account: string }) {
                                                 ),
                                     )
                                     .map((i) => {
+                                        const photo = menuPhotoSource(
+                                            i.id,
+                                            i.imageObjectKey,
+                                        );
                                         const sold =
                                             stock &&
                                             unavailableItem(stock, menu, i);
@@ -459,11 +463,9 @@ function Workspace({ account }: { account: string }) {
                                                             styles.dishIcon
                                                         }
                                                     >
-                                                        {i.imageObjectKey ? (
+                                                        {photo ? (
                                                             <MenuPhoto
-                                                                objectKey={
-                                                                    i.imageObjectKey
-                                                                }
+                                                                src={photo}
                                                             />
                                                         ) : (
                                                             <Icon />

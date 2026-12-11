@@ -12,6 +12,20 @@ public static class ReportingEndpoints
     {
         var group = endpoints.MapGroup("/api/reporting").WithTags("Reporting")
             .RequireAuthorization(p => p.RequireRole("Manager").RequireClaim("permission", "reporting.read"));
+        group.MapGet("/current", async (HttpContext http, ICurrentDayKpis kpis, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                var current = await kpis.ReadAsync(ct);
+                return current is null ? Results.Text("null", "application/json") : Results.Ok(current);
+            }
+            catch (TimeoutException)
+            {
+                return Results.Problem(statusCode: 503, title: "reporting.current.busy",
+                    extensions: new Dictionary<string, object?> { ["code"] = "reporting.current.busy" });
+            }
+        }).WithName("CurrentDayKpis").Produces<CurrentDayKpis>().ProducesProblem(503);
         group.MapGet("/daily", (DateOnly date, IBusinessReports reports, CancellationToken ct) => reports.ReadAsync(date, date, ct))
             .WithName("DailyBusinessReport").Produces<BusinessReport>();
         group.MapGet("/range", (DateOnly from, DateOnly to, IBusinessReports reports, CancellationToken ct) =>

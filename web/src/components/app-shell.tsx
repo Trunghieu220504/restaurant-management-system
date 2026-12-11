@@ -15,11 +15,11 @@ import {
     MoreHorizontal,
     Package,
     ReceiptText,
-    UtensilsCrossed,
     UsersRound,
     X,
     type LucideIcon,
 } from "lucide-react";
+import { RestaurantLogo } from "@/components/restaurant-logo";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Forbidden } from "@/components/forbidden";
@@ -153,10 +153,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             href="/"
             className="flex min-h-16 items-center gap-2 border-b px-5 text-sm font-semibold"
         >
-            <UtensilsCrossed
-                aria-hidden="true"
-                className="size-8 rounded-md bg-primary p-1.5 text-white"
-            />
+            <RestaurantLogo />
             Restaurant OS
         </Link>
     );
@@ -179,10 +176,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
     );
     return (
-        <div className="min-h-dvh pb-[calc(5rem+env(safe-area-inset-bottom))] md:grid app-shell md:grid-cols-[14rem_minmax(0,1fr)] md:pb-0">
+        <div className="min-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] pb-20 md:grid app-shell md:grid-cols-[14rem_minmax(0,1fr)] md:pb-0">
             <a
                 href="#staff-content"
-                className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:bg-card focus:p-3"
+                className="sr-only focus:not-sr-only focus:fixed focus:left-[calc(.5rem+var(--safe-left))] focus:top-[calc(.5rem+var(--safe-top))] focus:z-[60] focus:bg-card focus:p-3"
             >
                 Đến nội dung chính
             </a>
@@ -225,9 +222,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                     if (event.target === dialog.current) closeMenu();
                 }}
             >
-                <div className="flex min-h-dvh flex-col">
+                <div className="flex min-h-full flex-col">
                     <div className="flex items-center justify-between border-b px-4">
-                        <span className="font-semibold">Restaurant OS</span>
+                        <span className="flex items-center gap-2 font-semibold">
+                            <RestaurantLogo />
+                            Restaurant OS
+                        </span>
                         <Button
                             autoFocus
                             variant="ghost"
@@ -244,12 +244,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </div>
             </dialog>
             <div className="min-w-0">
-                <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b bg-card px-3 sm:px-6">
+                <header className="app-header sticky z-20 flex min-h-16 items-center justify-between gap-3 border-b bg-card px-3 sm:px-6">
                     <Button
                         ref={menuButton}
                         variant="ghost"
                         size="icon"
-                        className="md:hidden"
+                        className="shrink-0 md:hidden"
                         aria-label="Mở menu"
                         title="Mở menu"
                         aria-controls="staff-sidebar"
@@ -287,12 +287,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </Link>
                     <Link
                         href="/profile"
-                        className="account-link min-w-0 text-sm font-semibold"
+                        className="account-link min-w-0 max-w-[45%] text-sm font-semibold"
                     >
-                        <span className="account-avatar" aria-hidden="true">
+                        <span
+                            className="account-avatar shrink-0"
+                            aria-hidden="true"
+                        >
                             {user?.userName.slice(0, 2).toUpperCase() ?? "OS"}
                         </span>
-                        <span>{user?.userName ?? "Tài khoản"}</span>
+                        <span className="truncate" title={user?.userName}>
+                            {user?.userName ?? "Tài khoản"}
+                        </span>
                     </Link>
                 </header>
                 <main
@@ -305,7 +310,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <nav
                 aria-label="Thanh điều hướng đáy màn hình di động"
-                className="fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t bg-card px-1 pt-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] md:hidden"
+                className="app-bottom-nav fixed bottom-0 z-30 flex gap-1 border-t bg-card px-1 pt-2 md:hidden"
             >
                 {mobileTabs.map(({ label, href, icon: Icon }) => (
                     <Link

@@ -1,12 +1,12 @@
 "use client";
 import { ValidatedInput } from "@/components/ui/validated-control";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Plus, Send, Trash2, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuantityStepper, money } from "@/components/ops/controls";
 import { createRequestKey } from "@/lib/request-key";
-import { MenuPhoto } from "@/features/catalog/menu-photo";
+import { MenuPhoto, menuPhotoSource } from "@/features/catalog/menu-photo";
 import { type CatalogMenu, formatPrice } from "@/features/catalog/api";
 import {
     type Availability,
@@ -15,20 +15,34 @@ import {
 } from "@/features/catalog/availability";
 import { quote, type Line } from "./batches";
 
+const emptyDraft: Line[] = [];
+
 export function OrderComposer({
     orderId,
     menu,
     availability,
     disabled,
     onSend,
+    cartFields,
+    submitLabel = "Gửi đợt món",
+    submitDisabled = false,
+    initialLines,
+    onCartChange,
 }: {
     orderId: number;
     menu: CatalogMenu | undefined;
     availability: Availability | undefined;
     disabled: boolean;
     onSend: (lines: Line[]) => Promise<boolean>;
+    cartFields?: ReactNode;
+    submitLabel?: string;
+    submitDisabled?: boolean;
+    initialLines?: Line[];
+    onCartChange?: (lines: Line[]) => void;
 }) {
-    const [drafts, setDrafts] = useState<Record<number, Line[]>>({});
+    const [drafts, setDrafts] = useState<Record<number, Line[]>>(() =>
+        initialLines ? { [orderId]: initialLines } : {},
+    );
     const [menuGroup, setMenuGroup] = useState("");
     const [search, setSearch] = useState("");
     const [itemId, setItem] = useState("");
@@ -39,7 +53,7 @@ export function OrderComposer({
     const [error, setError] = useState("");
     const [sending, setSending] = useState(false);
     const lock = useRef(false);
-    const lines = drafts[orderId] ?? [];
+    const lines = drafts[orderId] ?? emptyDraft;
     const item = menu?.items.find((value) => value.id === itemId);
     const variant =
         item?.variants.find((value) => value.id === variantId) ??
@@ -54,6 +68,19 @@ export function OrderComposer({
         ) ?? [];
     const blocked = disabled || sending;
     const portions = lines.reduce((sum, line) => sum + line.quantity, 0);
+    const dirty = Object.values(drafts).some((draft) => draft.length > 0);
+    useEffect(() => {
+        onCartChange?.(lines);
+    }, [lines, onCartChange]);
+    useEffect(() => {
+        if (!dirty) return;
+        function preventLoss(event: BeforeUnloadEvent) {
+            event.preventDefault();
+        }
+        window.addEventListener("beforeunload", preventLoss);
+        return () => window.removeEventListener("beforeunload", preventLoss);
+    }, [dirty]);
+
     function choose(id: string) {
         setItem(id);
         setVariant("");
@@ -73,7 +100,7 @@ export function OrderComposer({
         }));
     }
     return (
-        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(21rem,2fr)]">
             <section
                 className="min-w-0 space-y-4"
                 aria-label="Thực đơn hôm nay"
@@ -114,6 +141,10 @@ export function OrderComposer({
                                 .includes(search.toLocaleLowerCase("vi")),
                         )
                         .map((value) => {
+                            const photo = menuPhotoSource(
+                                value.id,
+                                value.imageObjectKey,
+                            );
                             const sold =
                                 !availability ||
                                 unavailableItem(availability, menu!, value);
@@ -129,11 +160,9 @@ export function OrderComposer({
                                     className="flex min-w-0 gap-3 rounded-md border bg-card p-3 text-left disabled:opacity-50 aria-pressed:border-primary"
                                     onClick={() => choose(value.id)}
                                 >
-                                    {value.imageObjectKey && (
+                                    {photo && (
                                         <div className="w-24 shrink-0">
-                                            <MenuPhoto
-                                                objectKey={value.imageObjectKey}
-                                            />
+                                            <MenuPhoto src={photo} />
                                         </div>
                                     )}
                                     <span className="min-w-0 break-words">
@@ -334,6 +363,7 @@ export function OrderComposer({
                     <UtensilsCrossed size={18} />
                     Đợt món đang soạn
                 </h3>
+                {cartFields}
                 {error && (
                     <p
                         role="alert"
@@ -389,77 +419,86 @@ export function OrderComposer({
                         </li>
                     ))}
                 </ul>
-                <div className="flex justify-between gap-3 border-t pt-4">
-                    <span>Tạm tính · {portions} phần</span>
-                    <strong className="tabular-nums">
-                        {money(
-                            lines.reduce(
-                                (sum, line) =>
-                                    sum + line.unitPrice * line.quantity,
-                                0,
-                            ),
-                        )}{" "}
-                        VND
-                    </strong>
-                </div>
-                <Button
-                    className="min-h-11 w-full"
-                    disabled={
-                        blocked ||
-                        portions === 0 ||
-                        portions > 20 ||
-                        !availability
-                    }
-                    onClick={async () => {
-                        if (lock.current || blocked || !availability) return;
-                        try {
-                            for (const line of lines) {
-                                const current = quote(menu!, line);
-                                if (
-                                    current.unitPrice !== line.unitPrice ||
-                                    current.label !== line.label
-                                )
-                                    throw Error(
-                                        "Giá hoặc lựa chọn đã thay đổi. Bỏ món và thêm lại để xác nhận.",
-                                    );
-                            }
-                        } catch (cause) {
-                            setError(
-                                cause instanceof Error
-                                    ? cause.message
-                                    : "Hãy chọn lại món.",
-                            );
-                            return;
+                <div className="sticky bottom-0 z-10 space-y-3 border-t bg-background py-3">
+                    <div className="flex justify-between gap-3">
+                        <span>Tạm tính · {portions} phần</span>
+                        <strong className="tabular-nums">
+                            {money(
+                                lines.reduce(
+                                    (sum, line) =>
+                                        sum + line.unitPrice * line.quantity,
+                                    0,
+                                ),
+                            )}{" "}
+                            VND
+                        </strong>
+                    </div>
+                    <Button
+                        className="min-h-11 w-full"
+                        disabled={
+                            blocked ||
+                            submitDisabled ||
+                            portions === 0 ||
+                            portions > 20 ||
+                            !availability
                         }
-                        if (
-                            lines.some((line) =>
-                                unavailableChoice(availability, line),
+                        onClick={async () => {
+                            if (
+                                lock.current ||
+                                blocked ||
+                                submitDisabled ||
+                                !availability
                             )
-                        ) {
-                            setError(
-                                "Có món đã hết tạm. Đối chiếu lại đợt trước khi gửi.",
-                            );
-                            return;
-                        }
-                        lock.current = true;
-                        setSending(true);
-                        setError("");
-                        const submittedOrder = orderId;
-                        try {
-                            if (await onSend(lines))
-                                setDrafts((current) => ({
-                                    ...current,
-                                    [submittedOrder]: [],
-                                }));
-                        } finally {
-                            lock.current = false;
-                            setSending(false);
-                        }
-                    }}
-                >
-                    <Send size={16} />
-                    {sending ? "Đang gửi…" : "Gửi đợt món"}
-                </Button>
+                                return;
+                            try {
+                                for (const line of lines) {
+                                    const current = quote(menu!, line);
+                                    if (
+                                        current.unitPrice !== line.unitPrice ||
+                                        current.label !== line.label
+                                    )
+                                        throw Error(
+                                            "Giá hoặc lựa chọn đã thay đổi. Bỏ món và thêm lại để xác nhận.",
+                                        );
+                                }
+                            } catch (cause) {
+                                setError(
+                                    cause instanceof Error
+                                        ? cause.message
+                                        : "Hãy chọn lại món.",
+                                );
+                                return;
+                            }
+                            if (
+                                lines.some((line) =>
+                                    unavailableChoice(availability, line),
+                                )
+                            ) {
+                                setError(
+                                    "Có món đã hết tạm. Đối chiếu lại đợt trước khi gửi.",
+                                );
+                                return;
+                            }
+                            lock.current = true;
+                            setSending(true);
+                            setError("");
+                            const submittedOrder = orderId;
+                            try {
+                                if (await onSend(lines))
+                                    setDrafts((current) => ({
+                                        ...current,
+                                        [submittedOrder]: [],
+                                    }));
+                            } finally {
+                                lock.current = false;
+                                setSending(false);
+                            }
+                        }}
+                    >
+                        <Send size={16} />
+                        {sending ? "Đang gửi…" : submitLabel}
+                    </Button>
+                </div>
             </section>
         </div>
     );

@@ -139,6 +139,12 @@ function BillContent({ bill }: { bill: Schema["PrintableBill"] }) {
                 </tbody>
             </table>
             <dl className="grid gap-1">
+                {bill.discount && (
+                    <div className="flex justify-between gap-3">
+                        <dt>Giảm giá hóa đơn</dt>
+                        <dd>{vnd(bill.discount.amount)}</dd>
+                    </div>
+                )}
                 {bill.waivers.map((waiver) => (
                     <div key={waiver.id} className="flex justify-between gap-3">
                         <dt>Miễn thu · {waiver.reason}</dt>

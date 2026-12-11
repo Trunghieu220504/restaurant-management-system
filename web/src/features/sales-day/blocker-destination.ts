@@ -3,7 +3,7 @@ export function blockerDestination(
 ): { href: string; label: string } | null {
     switch (code) {
         case "salesday.open_orders":
-            return { href: "/orders", label: "Xem đơn" };
+            return { href: "/orders/view", label: "Xem đơn" };
         case "salesday.pending_batches":
             return { href: "/orders?tab=confirm", label: "Xác nhận đợt" };
         case "salesday.pending_fulfillment":

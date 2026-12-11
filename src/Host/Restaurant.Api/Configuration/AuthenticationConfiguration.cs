@@ -23,12 +23,15 @@ public static class AuthenticationConfiguration
             options.OnRejected = async (context, ct) =>
             {
                 var response = context.HttpContext.Response;
-                if (!context.HttpContext.Request.Path.StartsWithSegments("/api/public/guest-access") &&
-                    !string.Equals(context.HttpContext.Request.Path.Value?.TrimEnd('/'), "/api/public/menu", StringComparison.OrdinalIgnoreCase)) return;
+                var path = context.HttpContext.Request.Path;
+                var isGuest = path.StartsWithSegments("/api/public/guest-access") ||
+                    string.Equals(path.Value?.TrimEnd('/'), "/api/public/menu", StringComparison.OrdinalIgnoreCase);
+                if (!isGuest && !string.Equals(path.Value?.TrimEnd('/'), "/api/identity/refresh", StringComparison.OrdinalIgnoreCase)) return;
                 var retry = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var delay) ? delay.TotalSeconds : 60;
                 response.Headers.RetryAfter = ((int)Math.Ceiling(retry)).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 response.Headers.CacheControl = "no-store";
-                await Results.Problem(statusCode: 429, extensions: new Dictionary<string, object?> { ["code"] = "qr.rate.limited" }).ExecuteAsync(context.HttpContext);
+                if (isGuest)
+                    await Results.Problem(statusCode: 429, extensions: new Dictionary<string, object?> { ["code"] = "qr.rate.limited" }).ExecuteAsync(context.HttpContext);
             };
             options.AddPolicy("qr-exchange", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -36,6 +39,9 @@ public static class AuthenticationConfiguration
             options.AddPolicy("qr-read", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 240, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            options.AddPolicy("qr-cart", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 180, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             options.AddPolicy("qr-submit", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));

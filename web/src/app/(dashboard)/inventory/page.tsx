@@ -1,9 +1,9 @@
 "use client";
 import { ValidatedInput } from "@/components/ui/validated-control";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Package, RefreshCw } from "lucide-react";
+import { Check, ClipboardCheck, Package, RefreshCw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LiveQueryScope } from "@/lib/realtime/live-query";
 import { readOperation } from "@/features/operations/operation-request";
@@ -12,10 +12,8 @@ import { createInventoryApi, type StockCount } from "@/features/inventory/api";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import { StockAdjustment } from "@/features/inventory/stock-adjustment";
-import {
-    InventoryCatalogForms,
-    inventoryModes,
-} from "@/features/inventory/inventory-catalog-forms";
+import { InventoryCatalogForms } from "@/features/inventory/inventory-catalog-forms";
+import { InventoryCatalogManager } from "@/features/inventory/catalog-manager";
 import { InventoryPurchases } from "@/features/inventory/inventory-purchases";
 import { displayDate } from "@/lib/vietnam-date";
 
@@ -49,6 +47,8 @@ function InventoryWorkspace() {
         !currentDay.isError && currentDay.data?.status === "DANG_BAN";
     const api = createInventoryApi();
     const client = useQueryClient();
+    const refreshInventory = () =>
+        client.invalidateQueries({ queryKey: ["inventory"] });
     const [tab, setTab] = useState<
         "catalog" | "purchases" | "counts" | "adjust"
     >(
@@ -72,47 +72,13 @@ function InventoryWorkspace() {
         enabled: canCount && tab === "counts" && Boolean(day),
         retry: false,
     });
-    const [message, setMessage] = useState("");
-    const [error, setError] = useState("");
-    const [busy, setBusy] = useState(false);
-
     async function update(row: StockCount, quantity: number, approve: boolean) {
-        if (
-            busy ||
-            !dayOpen ||
-            (approve
-                ? !can("inventory.counts.approve") || !row.version
-                : !can("inventory.counts.enter")) ||
-            !Number.isFinite(quantity) ||
-            quantity < 0
-        )
-            return;
-        setBusy(true);
-        setMessage("");
-        setError("");
-        try {
-            if (approve && row.version)
-                await api.approveCount(day, row.ingredientId, row.version);
-            else
-                await api.saveCount(
-                    day,
-                    row.ingredientId,
-                    quantity,
-                    row.version,
-                );
-            await client.invalidateQueries({
-                queryKey: ["inventory", "counts", day],
-            });
-            setMessage("Đã cập nhật số đếm tồn.");
-        } catch (error) {
-            setError(
-                error instanceof Error
-                    ? error.message
-                    : "Không thể cập nhật tồn kho.",
-            );
-        } finally {
-            setBusy(false);
-        }
+        if (approve && row.version)
+            await api.approveCount(day, row.ingredientId, row.version);
+        else await api.saveCount(day, row.ingredientId, quantity, row.version);
+        await client.invalidateQueries({
+            queryKey: ["inventory", "counts", day],
+        });
     }
 
     return (
@@ -152,18 +118,23 @@ function InventoryWorkspace() {
                     <RefreshCw size={16} />
                 </Button>
             </header>
-            <div className="flex flex-wrap gap-2 border-b">
+            <nav
+                aria-label="Nghiệp vụ kho"
+                className="workspace-panel flex flex-wrap gap-2"
+            >
                 {canCatalog && (
                     <Button
                         variant={tab === "catalog" ? "default" : "ghost"}
+                        aria-pressed={tab === "catalog"}
                         onClick={() => setTab("catalog")}
                     >
-                        Nguyên liệu
+                        Danh mục kho
                     </Button>
                 )}
                 {canPurchase && (
                     <Button
                         variant={tab === "purchases" ? "default" : "ghost"}
+                        aria-pressed={tab === "purchases"}
                         onClick={() => setTab("purchases")}
                     >
                         Phiếu nhập
@@ -172,6 +143,7 @@ function InventoryWorkspace() {
                 {canCount && (
                     <Button
                         variant={tab === "counts" ? "default" : "ghost"}
+                        aria-pressed={tab === "counts"}
                         onClick={() => setTab("counts")}
                     >
                         Số đếm cuối ngày
@@ -180,12 +152,13 @@ function InventoryWorkspace() {
                 {canAdjust && (
                     <Button
                         variant={tab === "adjust" ? "default" : "ghost"}
+                        aria-pressed={tab === "adjust"}
                         onClick={() => setTab("adjust")}
                     >
                         Điều chỉnh tồn
                     </Button>
                 )}
-            </div>
+            </nav>
             {tab === "purchases" && canPurchase && (
                 <InventoryPurchases
                     key={day}
@@ -197,14 +170,6 @@ function InventoryWorkspace() {
             {tab === "adjust" && user && canAdjust && (
                 <StockAdjustment key={user.id} />
             )}
-            {message && (
-                <p
-                    role="status"
-                    className="border-l-4 border-emerald-500 bg-emerald-50 p-3 text-sm"
-                >
-                    {message}
-                </p>
-            )}
             {(tab === "catalog" || tab === "purchases") &&
                 canCatalog &&
                 catalog.isError && (
@@ -212,57 +177,39 @@ function InventoryWorkspace() {
                         {catalog.error.message}
                     </p>
                 )}
-            {error && (
-                <p
-                    role="alert"
-                    className="border-l-4 border-red-600 bg-red-50 p-3 text-sm"
-                >
-                    {error}
-                </p>
+            {tab === "catalog" && canCatalog && catalog.isPending && (
+                <p role="status">Đang tải danh mục kho…</p>
             )}
-            {tab === "catalog" && canCatalog && catalog.data && (
-                <InventoryCatalogForms
-                    catalog={catalog.data}
-                    dayId={dayOpen ? day : null}
-                    refresh={catalog.refetch}
-                />
-            )}
-            {tab === "catalog" && canCatalog && (
-                <div className="overflow-x-auto rounded border bg-white">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="border-b bg-muted/40 text-left">
-                                <th className="p-3">Mã</th>
-                                <th className="p-3">Nguyên liệu</th>
-                                <th className="p-3">Đơn vị</th>
-                                <th className="p-3">Chế độ</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {(catalog.data?.ingredients ?? []).map((item) => (
-                                <tr key={String(item.id)} className="border-b">
-                                    <td className="p-3 font-mono">{item.ma}</td>
-                                    <td className="p-3 font-medium">
-                                        {item.ten}
-                                    </td>
-                                    <td className="p-3">
-                                        {catalog.data?.units.find(
-                                            (unit) =>
-                                                unit.id === item.donViChuanId,
-                                        )?.ten ?? "Chưa rõ"}
-                                    </td>
-                                    <td className="p-3">
-                                        {inventoryModes[item.cheDo ?? ""] ??
-                                            item.cheDo}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
+            {tab === "catalog" &&
+                canCatalog &&
+                catalog.data &&
+                !catalog.isError && (
+                    <>
+                        <InventoryCatalogForms
+                            catalog={catalog.data}
+                            dayId={dayOpen ? day : null}
+                            refresh={refreshInventory}
+                        />
+                        <InventoryCatalogManager
+                            catalog={catalog.data}
+                            dayId={dayOpen ? day : null}
+                            canManage={canCatalog}
+                            allowCreate={false}
+                            onSaved={refreshInventory}
+                        />
+                    </>
+                )}
             {tab === "counts" && (
-                <div className="space-y-3">
+                <section
+                    className="workspace-panel space-y-3"
+                    aria-labelledby="stock-count-heading"
+                >
+                    <h2
+                        id="stock-count-heading"
+                        className="text-lg font-semibold"
+                    >
+                        Kiểm kê cuối ngày
+                    </h2>
                     {currentDay.isError && (
                         <p role="alert">{currentDay.error.message}</p>
                     )}
@@ -282,15 +229,17 @@ function InventoryWorkspace() {
                         <CountRow
                             key={String(row.ingredientId) + ":" + day}
                             row={row}
-                            busy={busy || !dayOpen}
+                            disabled={
+                                !dayOpen || counts.isError || counts.isFetching
+                            }
                             canEnter={canEnter}
                             canApprove={canApprove}
                             onSave={(quantity, approve) =>
-                                void update(row, quantity, approve)
+                                update(row, quantity, approve)
                             }
                         />
                     ))}
-                </div>
+                </section>
             )}
         </section>
     );
@@ -298,27 +247,106 @@ function InventoryWorkspace() {
 
 function CountRow({
     row,
-    busy,
+    disabled,
     onSave,
     canEnter,
     canApprove,
 }: {
     row: StockCount;
-    busy: boolean;
+    disabled: boolean;
     canEnter: boolean;
     canApprove: boolean;
-    onSave: (quantity: number, approve: boolean) => void;
+    onSave: (quantity: number, approve: boolean) => Promise<void>;
 }) {
-    const [quantity, setQuantity] = useState(
-        Number(row.draft ?? row.openingQuantity),
-    );
+    const [edit, setEdit] = useState<{
+        value: string;
+        version: StockCount["version"];
+    } | null>(null);
+    const [pending, setPending] = useState<"save" | "approve" | null>(null);
+    const [error, setError] = useState("");
+    const inFlight = useRef(false);
+    const saved = row.draft ?? row.approved ?? row.openingQuantity;
+    const value =
+        edit?.version === row.version
+            ? (edit?.value ?? String(saved))
+            : String(saved);
+    const quantity = Number(value);
+    const valid =
+        value !== "" &&
+        Number.isFinite(quantity) &&
+        quantity >= 0 &&
+        quantity < 1e20;
+    const changed = !valid || quantity !== Number(saved);
+    const canSave = canEnter && valid && (row.draft == null || changed);
+    const canReview =
+        canApprove &&
+        row.approved == null &&
+        row.draft != null &&
+        !!row.version &&
+        !changed;
+    const busy = disabled || pending !== null;
+    const status =
+        pending === "save"
+            ? "Đang lưu nháp…"
+            : pending === "approve"
+              ? "Đang duyệt…"
+              : changed
+                ? "Chưa lưu thay đổi"
+                : row.approved != null
+                  ? "Đã duyệt"
+                  : row.draft != null
+                    ? "Đã lưu nháp · Chờ duyệt"
+                    : "Chưa kiểm kê";
+
+    async function submit(approve: boolean) {
+        if (busy || inFlight.current || !(approve ? canReview : canSave))
+            return;
+        inFlight.current = true;
+        setPending(approve ? "approve" : "save");
+        setError("");
+        try {
+            await onSave(quantity, approve);
+            setEdit(null);
+        } catch (cause) {
+            setError(
+                cause instanceof Error
+                    ? cause.message
+                    : "Không thể cập nhật số đếm.",
+            );
+        } finally {
+            inFlight.current = false;
+            setPending(null);
+        }
+    }
+
     return (
-        <div className="grid min-w-0 gap-3 rounded-md border bg-card p-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div
+            role="group"
+            aria-label={row.name}
+            className="grid min-w-0 gap-3 rounded-md border bg-card p-4 lg:grid-cols-[minmax(0,1fr)_auto]"
+        >
             <div>
                 <strong>{row.name}</strong>
                 <p className="text-sm text-muted-foreground">
-                    Tồn đầu ngày: {row.openingQuantity} · Đã duyệt:{" "}
-                    {row.approved ?? "Chưa duyệt"}
+                    Tồn đầu ngày {row.openingQuantity}
+                    {row.approved != null
+                        ? " · Số đã duyệt " + row.approved
+                        : row.draft != null
+                          ? " · Số nháp " + row.draft
+                          : ""}
+                </p>
+                <p
+                    role="status"
+                    className={
+                        row.approved != null && !changed
+                            ? "flex items-center gap-1 text-sm font-medium text-emerald-700"
+                            : "text-sm font-medium text-foreground"
+                    }
+                >
+                    {row.approved != null && !changed && (
+                        <Check size={16} aria-hidden="true" />
+                    )}
+                    {status}
                 </p>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -328,36 +356,41 @@ function CountRow({
                     type="number"
                     min="0"
                     disabled={busy || !canEnter}
-                    step="0.001"
-                    value={quantity}
-                    onChange={(event) =>
-                        setQuantity(Number(event.target.value))
-                    }
+                    step="any"
+                    value={value}
+                    onChange={(event) => {
+                        setError("");
+                        setEdit({
+                            value: event.target.value,
+                            version: row.version,
+                        });
+                    }}
                 />
                 {canEnter && (
                     <Button
-                        disabled={
-                            busy || !Number.isFinite(quantity) || quantity < 0
-                        }
-                        onClick={() => onSave(quantity, false)}
+                        disabled={busy || !canSave}
+                        onClick={() => void submit(false)}
                     >
+                        <Save aria-hidden="true" />
                         Lưu nháp
                     </Button>
                 )}
                 {canApprove && (
                     <Button
-                        disabled={
-                            busy ||
-                            !row.version ||
-                            quantity !== Number(row.draft)
-                        }
+                        disabled={busy || !canReview}
                         variant="outline"
-                        onClick={() => onSave(quantity, true)}
+                        onClick={() => void submit(true)}
                     >
+                        <ClipboardCheck aria-hidden="true" />
                         Duyệt
                     </Button>
                 )}
             </div>
+            {error && (
+                <p role="alert" className="text-sm text-red-700 lg:col-span-2">
+                    {error}
+                </p>
+            )}
         </div>
     );
 }

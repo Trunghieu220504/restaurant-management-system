@@ -9,6 +9,11 @@ public sealed record IncidentView(long Id, long TicketId, string Reason, string 
     Guid ReportedBy, DateTime ReportedAt, Guid? DecidedBy, DateTime? DecidedAt, string? DecisionReason,
     string Version, long? RemakeTicketId);
 
+public interface IIncidentTickets
+{
+    Task<IReadOnlyList<TicketView>> ReadAsync(IReadOnlyCollection<string> stations, long? orderId, CancellationToken ct);
+}
+
 public interface IFulfillmentIncidents
 {
     Task<IReadOnlyList<IncidentView>> PendingAsync(IReadOnlyCollection<string> stations, CancellationToken ct);

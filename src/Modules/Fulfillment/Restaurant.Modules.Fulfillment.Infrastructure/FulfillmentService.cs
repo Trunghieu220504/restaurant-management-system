@@ -72,6 +72,7 @@ public sealed class FulfillmentService(FulfillmentDbContext db, TimeProvider clo
                 if (await db.Incidents.AnyAsync(x => x.PhieuCheBienId == id && x.TrangThai == IncidentStatus.Pending, ct))
                     return FulfillmentResult<TicketView>.Fail(FulfillmentErrors.IncidentPending);
                 db.Entry(ticket).Property(x => x.Version).OriginalValue = expectedVersion;
+                var before = ticket.TrangThai;
                 var result = transition(ticket, clock.GetUtcNow().UtcDateTime);
                 if (!result.Succeeded) return FulfillmentResult<TicketView>.Fail(result.Error!);
                 await db.SaveChangesAsync(ct);
@@ -87,7 +88,8 @@ public sealed class FulfillmentService(FulfillmentDbContext db, TimeProvider clo
                 });
                 await db.SaveChangesAsync(ct);
                 await audit.AppendAsync(new("Fulfillment", "fulfillment.ticket." + operation.ToLowerInvariant(),
-                    "PhieuCheBien", ticket.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), actor), ct);
+                    "PhieuCheBien", ticket.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), actor,
+                    Reason: $"state={before}->{ticket.TrangThai}"), ct);
                 await tx.CommitAsync(ct);
                 return FulfillmentResult<TicketView>.Ok(ToView(ticket));
             }

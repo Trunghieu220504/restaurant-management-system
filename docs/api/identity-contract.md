@@ -151,6 +151,7 @@ Invoke-WebRequest http://localhost:5080/openapi/v1.json -OutFile docs/api/openap
 |---|---|---|---|---|
 | GET | `/` (query: `search`, `role`, `active`, `offset`, `limit`) | không | `200 AccountPage` | 400, 401, 403 |
 | GET | `/{id}` | không | `200 AccountDto` | 401, 403, 404 |
+| DELETE | `/{id}` | không | `204` | 401, 403, 404 |
 | POST | `/` | `CreateAccountRequest` | `201 AccountDto` + `Location` | 400, 401, 403, 409 |
 | PUT | `/{id}/roles` | `SetRolesRequest` | `200 AccountDto` | 400, 401, 403, 404 |
 | POST | `/{id}/activate` | không | `200 AccountDto` | 401, 403, 404 |
@@ -183,6 +184,7 @@ ResetPasswordRequest   { newPassword: string }
 - Phạm vi của người gọi được đọc lại từ cơ sở dữ liệu trong từng thao tác ghi, không dựa vào claim trong token; người gọi bị vô hiệu hóa hoặc mất quyền → `403 forbidden`.
 - Đổi vai trò có hiệu lực ngay với token đang dùng (vai trò được dựng lại mỗi request, xem test T17), nên **không** thu hồi phiên.
 - Vô hiệu hóa và đặt lại mật khẩu **thu hồi mọi phiên và refresh token** của tài khoản. Đặt lại mật khẩu còn xóa khóa đăng nhập và bộ đếm đăng nhập sai.
+- Xóa tài khoản dành cho Manager có quyền `identity.subordinates.manage` và áp dụng cho tài khoản chỉ có vai trò Staff, Kitchen hoặc Bar. Hệ thống thu hồi mọi phiên, ẩn tài khoản khỏi danh sách và lưu sự kiện `account.delete`. Bản ghi tài khoản được giữ để bảo toàn lịch sử. Gửi lại cùng yêu cầu xóa trả `204`.
 
 ### 5.2 Mã lỗi
 

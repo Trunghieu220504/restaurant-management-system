@@ -235,9 +235,9 @@ function BoardContent({
         loading = query.isLoading,
         saving = mutation.isPending;
     const loadError = query.error ? describeSeatingFailure(query.error) : null;
-    const reload = () => void query.refetch();
     const [editorError, setEditorError] = useState<string | null>(null);
     const [notice, setNotice] = useState("");
+    const [reloading, setReloading] = useState(false);
     const [areaFilter, setSelectedArea] = useState("");
     const selectedArea = board?.areas.some((area) => area.id === areaFilter)
         ? areaFilter
@@ -246,6 +246,17 @@ function BoardContent({
     const [editor, setEditor] = useState<SeatingEditorAction | null>(null);
     const mutationPending = useRef(false);
     const intent = useRef<{ payload: string; key: string } | null>(null);
+
+    async function reload() {
+        setReloading(true);
+        setNotice("");
+        try {
+            const result = await query.refetch();
+            if (result.isSuccess) setNotice("Đã cập nhật sơ đồ bàn.");
+        } finally {
+            setReloading(false);
+        }
+    }
 
     function edit(action: SeatingEditorAction) {
         setEditorError(null);
@@ -307,7 +318,8 @@ function BoardContent({
     const freeCount = scopedTables.filter((table) => !table.session).length;
     const occupiedCount = scopedTables.length - freeCount;
     const hasFreeTable = board?.tables.some((table) => !table.session) ?? false;
-    const disabled = !board || loading || saving || Boolean(loadError);
+    const disabled =
+        !board || loading || reloading || saving || Boolean(loadError);
 
     return (
         <div className="seating-workspace redesign-page">
@@ -322,11 +334,12 @@ function BoardContent({
                 <div className="flex flex-wrap gap-2">
                     <Button
                         variant="outline"
-                        disabled={loading || saving}
-                        onClick={reload}
+                        disabled={loading || reloading || saving}
+                        aria-busy={reloading}
+                        onClick={() => void reload()}
                     >
-                        <RefreshCw aria-hidden="true" className="size-4" /> Tải
-                        lại sơ đồ
+                        <RefreshCw aria-hidden="true" className="size-4" />
+                        {reloading ? "Đang tải sơ đồ…" : "Tải lại sơ đồ"}
                     </Button>
                     {canManageCatalog && (
                         <Button
@@ -354,6 +367,7 @@ function BoardContent({
                     role="alert"
                     className="rounded-md bg-red-50 p-3 text-sm text-red-800"
                 >
+                    {board ? "Chưa cập nhật được sơ đồ bàn. " : ""}
                     {loadError}
                 </p>
             )}
@@ -373,8 +387,11 @@ function BoardContent({
                             <dd>{occupiedCount}</dd>
                         </div>
                     </dl>
-                    <div className="flex flex-wrap items-center gap-3 border-b pb-3 text-sm">
-                        <label className="flex items-center gap-2">
+                    <section
+                        className="workspace-panel flex flex-wrap items-end gap-3 text-sm"
+                        aria-label="Bộ lọc sơ đồ bàn"
+                    >
+                        <label className="grid min-w-0 gap-2">
                             Khu vực
                             <select
                                 value={selectedArea}
@@ -392,7 +409,7 @@ function BoardContent({
                             </select>
                         </label>
                         {canManageSessions && (
-                            <label className="flex items-center gap-2">
+                            <label className="grid min-w-0 gap-2">
                                 Trạng thái
                                 <select
                                     value={statusFilter}
@@ -415,7 +432,7 @@ function BoardContent({
                                 </select>
                             </label>
                         )}
-                    </div>
+                    </section>
                     {visibleAreas.length === 0 && (
                         <p className="text-sm text-muted-foreground">
                             Chưa có khu vực đang hoạt động.
@@ -433,7 +450,7 @@ function BoardContent({
                             <section
                                 key={area.id}
                                 aria-label={area.name}
-                                className="space-y-3"
+                                className="workspace-panel space-y-3"
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="min-w-0">

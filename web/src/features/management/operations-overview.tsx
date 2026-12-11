@@ -10,6 +10,9 @@ import {
     Users,
     Package,
     ReceiptText,
+    Armchair,
+    ChefHat,
+    UserRound,
 } from "lucide-react";
 import { usePermissions } from "@/components/permission-provider";
 import { Button } from "@/components/ui/button";
@@ -23,51 +26,77 @@ import {
 } from "@/features/sales-day/api";
 import { blockerDestination } from "@/features/sales-day/blocker-destination";
 import { ReadState, useRead } from "./api";
+import { CurrentDayKpis } from "@/features/reporting/current-day-kpis";
 import type { LiveOrder } from "@/features/orders/live-api";
 
 export function OperationsOverview() {
     const { can } = usePermissions();
-    return can("salesday.manage") ? (
-        <ManagerOverview />
-    ) : (
-        <div className="space-y-5">
-            <p className="workspace-kicker">VẬN HÀNH HÔM NAY</p>
-            <h1 className="text-2xl font-semibold">Không gian làm việc</h1>
-            <Link
-                className="inline-flex min-h-11 items-center gap-2 text-primary underline"
-                href={homeForPermissions(can)}
-            >
-                Mở công việc của tôi <ArrowRight aria-hidden="true" size={18} />
-            </Link>
-            <div className="flex flex-wrap gap-4">
-                {[
-                    "/tables",
-                    "/orders",
-                    "/kitchen",
-                    "/menu",
-                    "/inventory",
-                    "/profile",
-                ]
-                    .filter((href) => canAccess(href, can))
-                    .map((href) => (
+    return can("salesday.manage") ? <ManagerOverview /> : <StaffOverview />;
+}
+
+function StaffOverview() {
+    const { can } = usePermissions();
+    const destinations = [
+        { href: "/tables", label: "Bàn", icon: Armchair },
+        { href: "/orders", label: "Đơn hàng", icon: ReceiptText },
+        { href: "/kitchen", label: "Bếp và Bar", icon: ChefHat },
+        { href: "/menu", label: "Thực đơn", icon: UtensilsCrossed },
+        { href: "/inventory", label: "Kho", icon: Package },
+        { href: "/staff", label: "Tài khoản", icon: Users },
+        { href: "/profile", label: "Hồ sơ", icon: UserRound },
+    ].filter(({ href }) => canAccess(href, can));
+    const home = homeForPermissions(
+        (permission) => permission !== "reporting.read" && can(permission),
+    );
+    const primary = destinations.find(({ href }) => href === home);
+
+    return (
+        <div className="redesign-page">
+            <header>
+                <h1 className="text-2xl font-semibold">Không gian làm việc</h1>
+            </header>
+            <CurrentDayKpis />
+            {primary && (
+                <section
+                    className="workspace-panel"
+                    aria-labelledby="staff-work-title"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <h2 id="staff-work-title" className="font-semibold">
+                                Công việc của tôi
+                            </h2>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                {primary.label}
+                            </p>
+                        </div>
                         <Link
-                            className="text-sm underline"
-                            href={href}
-                            key={href}
+                            href={primary.href}
+                            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground"
                         >
-                            {
-                                {
-                                    "/tables": "Bàn",
-                                    "/orders": "Đơn hàng",
-                                    "/kitchen": "Bếp và Bar",
-                                    "/menu": "Thực đơn",
-                                    "/inventory": "Kho",
-                                    "/profile": "Hồ sơ",
-                                }[href]
-                            }
+                            Mở công việc của tôi{" "}
+                            <ArrowRight aria-hidden="true" size={18} />
+                        </Link>
+                    </div>
+                </section>
+            )}
+            <nav
+                className="workspace-panel"
+                aria-labelledby="staff-shortcuts-title"
+            >
+                <h2 id="staff-shortcuts-title" className="font-semibold">
+                    Truy cập nhanh
+                </h2>
+                <div className="quick-action-grid">
+                    {destinations.map(({ href, label, icon: Icon }) => (
+                        <Link className="quick-action" href={href} key={href}>
+                            <Icon aria-hidden="true" size={23} />
+                            {label}
+                            <ArrowRight aria-hidden="true" size={14} />
                         </Link>
                     ))}
-            </div>
+                </div>
+            </nav>
         </div>
     );
 }
@@ -94,6 +123,7 @@ function ManagerOverview() {
                     Ngày bán
                 </Link>
             </header>
+            <CurrentDayKpis />
             <ReadState {...day} />
             {day.data === null && (
                 <div className="day-empty">
@@ -187,9 +217,14 @@ function DayWork({ day }: { day: BusinessDay }) {
         ["salesday.pending_fulfillment", "Phần chưa phục vụ"],
     ];
     return (
-        <section className="space-y-5" aria-label="Công việc ngày bán">
+        <section
+            className="workspace-panel space-y-5"
+            aria-labelledby="day-work-title"
+        >
             <header className="flex items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold">Việc cần xử lý</h2>
+                <h2 id="day-work-title" className="text-lg font-semibold">
+                    Việc cần xử lý
+                </h2>
                 <Button
                     variant="outline"
                     size="icon"
@@ -275,7 +310,7 @@ function OpenOrdersSummary() {
         <section className="workspace-panel">
             <div className="panel-heading">
                 <h2>Đơn đang phục vụ</h2>
-                <Link href="/orders">
+                <Link href="/orders/view">
                     Xem tất cả <ArrowRight size={15} />
                 </Link>
             </div>
@@ -313,7 +348,7 @@ function OpenOrdersSummary() {
                                         <td>
                                             <Link
                                                 href={
-                                                    "/orders?orderId=" +
+                                                    "/orders/view?orderId=" +
                                                     order.id
                                                 }
                                             >

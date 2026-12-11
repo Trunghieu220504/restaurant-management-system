@@ -1,6 +1,57 @@
 import { test, expect } from "@playwright/test";
 import { mockIdentity } from "./helpers/identity";
 
+test("manual reload updates the board and reports a failed refresh", async ({
+    page,
+}) => {
+    await mockIdentity(page, { permissions: ["seating.sessions.manage"] });
+    let occupied = false;
+    let failed = false;
+    await page.route("**/api/seating/board", async (route) => {
+        if (failed) return route.fulfill({ status: 503, json: {} });
+        await route.fulfill({
+            json: [
+                {
+                    id: 1,
+                    code: "A",
+                    name: "Sảnh",
+                    tables: [
+                        {
+                            id: 2,
+                            code: "T2",
+                            name: "Bàn số hai",
+                            status: occupied ? "DANG_DUNG" : "TRONG",
+                            session: occupied
+                                ? { id: 3, openedAt: "2026-11-18T03:00:00Z" }
+                                : null,
+                        },
+                    ],
+                },
+            ],
+        });
+    });
+    await page.goto("/tables");
+    const table = page.getByRole("article", { name: "Bàn số hai" });
+    await expect(table.getByText("Trống", { exact: true })).toBeVisible();
+    const reload = page.getByRole("button", {
+        name: "Tải lại sơ đồ",
+        exact: true,
+    });
+    occupied = true;
+    await reload.click();
+    await expect(page.getByText("Đã cập nhật sơ đồ bàn.")).toBeVisible();
+    await expect(table.getByText("Đang dùng", { exact: true })).toBeVisible();
+    await expect(page.locator(".table-summary dd")).toHaveText(["1", "0", "1"]);
+    failed = true;
+    await reload.click();
+    await expect(page.getByText(/Chưa cập nhật được sơ đồ bàn/)).toBeVisible();
+    await expect(page.getByText("Đã cập nhật sơ đồ bàn.")).toHaveCount(0);
+    await expect(reload).toBeEnabled();
+    failed = false;
+    await reload.click();
+    await expect(page.getByText("Đã cập nhật sơ đồ bàn.")).toBeVisible();
+});
+
 test("staff retries an open command with the same key and sees the refreshed session", async ({
     page,
 }) => {

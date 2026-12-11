@@ -162,7 +162,7 @@ const initialTables: RestaurantTable[] = [
 const initialMenuItems: MenuItem[] = [
     {
         id: 1,
-        name: "Cháo sườn リブコンジー",
+        name: "Cháo sườn",
         category: "KHAI_VI",
         price: 25000,
         station: "BEP",
@@ -178,7 +178,7 @@ const initialMenuItems: MenuItem[] = [
     },
     {
         id: 3,
-        name: "Món B (Salad cá hồi)",
+        name: "Xà lách trộn cá hồi",
         category: "KHAI_VI",
         price: 80000,
         station: "BEP",
@@ -283,7 +283,7 @@ const initialOrders: RestaurantOrder[] = [
             {
                 id: "it-3",
                 dishId: 3,
-                name: "Món B (Salad cá hồi)",
+                name: "Xà lách trộn cá hồi",
                 price: 80000,
                 quantity: 2,
                 station: "BEP",

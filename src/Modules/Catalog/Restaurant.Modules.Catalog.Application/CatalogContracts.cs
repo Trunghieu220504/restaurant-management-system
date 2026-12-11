@@ -5,6 +5,7 @@ public static class CatalogErrors
     public const string InputInvalid = "catalog.input.invalid";
     public const string GroupNotFound = "catalog.group.not_found";
     public const string GroupInactive = "catalog.group.inactive";
+    public const string GroupHasActiveItems = "catalog.group.has_active_items";
     public const string ItemNotFound = "catalog.item.not_found";
     public const string ItemInactive = "catalog.item.inactive";
     public const string ItemCodeConflict = "catalog.item.code_conflict";
@@ -12,6 +13,7 @@ public static class CatalogErrors
     public const string VariantCodeConflict = "catalog.variant.code_conflict";
     public const string OptionGroupNotFound = "catalog.option_group.not_found";
     public const string OptionGroupInactive = "catalog.option_group.inactive";
+    public const string OptionGroupInUse = "catalog.option_group.in_use";
     public const string OptionNotFound = "catalog.option.not_found";
     public const string SelectionRangeInvalid = "catalog.selection.invalid";
     public const string VariantRequired = "catalog.variant.required";

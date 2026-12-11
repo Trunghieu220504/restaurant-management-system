@@ -43,15 +43,23 @@ public static class ModuleRegistration
         services.AddSeatingModule();
         services.AddCatalogModule();
         services.AddSalesModule();
+        services.AddScoped<Restaurant.Modules.Sales.Application.IOrderDirectory, OrderDirectory>();
+        services.AddScoped<Restaurant.Modules.Sales.Application.IOrderDetailContext, OrderDetailReader>();
+        services.AddScoped<Restaurant.Modules.Sales.Application.IOrderSessionLock, SalesOrderSessionLock>();
+        services.AddScoped<Restaurant.Modules.Sales.Application.ICancelPendingOrder, CancelPendingOrder>();
         services.AddScoped<IGuestOrderSessions, GuestOrderSessions>();
         services.AddScoped<GuestOrderService>();
+        services.AddScoped<IGuestCartStore, SqlGuestCartStore>();
+        services.AddScoped<GuestCartService>();
         services.AddScoped<Restaurant.Modules.Sales.Contracts.IOrderSettlement, SettledPortions>();
         services.AddFulfillmentModule();
         services.AddScoped<Restaurant.Modules.Fulfillment.Application.IFulfillmentIncidentContext, FulfillmentIncidentContext>();
         services.AddSignalR();
         services.AddSingleton<OperationsConnections>();
         services.AddScoped<Restaurant.Modules.Fulfillment.Application.IOperationsSnapshot, OperationsSnapshotReader>();
+        services.AddScoped<Restaurant.Modules.Fulfillment.Application.IIncidentTickets, IncidentTicketReader>();
         services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, TicketChangedHandler>();
+        services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, IncidentDecidedHandler>();
         services.AddScoped<Restaurant.Shared.Contracts.IIntegrationEventHandler, AvailabilityChangedHandler>();
         // Published for future consumers; no module keeps state that depends on them today (see docs/outbox-inbox.md).
         // sales.portion.edited only changes the note of a Pending portion, which has no ticket yet.
@@ -59,7 +67,11 @@ public static class ModuleRegistration
         services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("sales.portion.edited"));
         services.AddSingleton<Restaurant.Shared.Contracts.IIntegrationEventHandler>(new AcknowledgedEventHandler("salesday.day.closed"));
         services.AddBillingModule();
+        services.AddScoped<Restaurant.Modules.Billing.Application.IBillingAudit, BillingAudit>();
+        services.AddScoped<SepayPayments>();
         services.AddScoped<Restaurant.Modules.Billing.Application.ICloseOrder, OrderClosing>();
+        services.AddScoped<Restaurant.Modules.Billing.Application.IInvoiceDisplayDirectory, InvoiceDisplayDirectory>();
+        services.AddScoped<Restaurant.Modules.Billing.Application.IVoidUnpaidInvoice, OrderInvoiceVoiding>();
         services.AddInventoryModule();
         services.AddScoped<Restaurant.Modules.Inventory.Application.IInventoryAudit, InventoryAudit>();
         services.AddScoped<Restaurant.Modules.Inventory.Application.IInventoryDayGate, BusinessDayDirectory>();
@@ -85,6 +97,7 @@ public static class ModuleRegistration
         services.AddScoped<Restaurant.Shared.Contracts.IBusinessAudit, BusinessAudit>();
         services.AddReportingModule();
         services.AddScoped<Restaurant.Modules.Reporting.Application.IBusinessReports, BusinessReports>();
+        services.AddScoped<Restaurant.Modules.Reporting.Application.ICurrentDayKpis, CurrentDayKpisReader>();
         services.AddHostedService<OutboxDispatcherService>();
         services.AddHealthChecks().AddCheck<SqlServerHealthCheck>("sqlserver", tags: ["ready"]);
         return services;
@@ -100,6 +113,7 @@ public static class ModuleRegistration
         endpoints.MapFulfillmentEndpoints();
         endpoints.MapHub<OperationsHub>("/hubs/operations", options => options.CloseOnAuthenticationExpiration = true);
         endpoints.MapBillingEndpoints();
+        SepayPayments.Map(endpoints);
         endpoints.MapBillingLookup();
         endpoints.MapInventoryEndpoints();
         endpoints.MapSalesDayEndpoints();

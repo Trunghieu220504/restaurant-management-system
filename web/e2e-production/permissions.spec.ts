@@ -105,11 +105,24 @@ test("MVP navigation omits retired prototype pages and preserves mobile access",
     await expect(
         page.getByRole("heading", { name: "Không gian làm việc" }),
     ).toBeVisible();
+    const workspace = page.getByRole("region", { name: "Công việc của tôi" });
+    await expect(workspace.getByRole("link")).toHaveAttribute(
+        "href",
+        "/tables",
+    );
+    const shortcuts = page.getByRole("navigation", { name: "Truy cập nhanh" });
+    await expect(
+        shortcuts.getByRole("link", { name: "Bếp và Bar" }),
+    ).toBeVisible();
+    await expect(shortcuts.getByRole("link", { name: "Đơn hàng" })).toHaveCount(
+        0,
+    );
     for (const path of retiredRoutes) {
         await expect(page.locator(`a[href="${path}"]`)).toHaveCount(0);
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect(shortcuts).toBeVisible();
     await page
         .getByRole("navigation", {
             name: "Thanh điều hướng đáy màn hình di động",

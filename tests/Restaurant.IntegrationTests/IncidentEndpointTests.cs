@@ -27,16 +27,27 @@ public sealed class IncidentEndpointTests
         {
             services.AddSingleton<IIdentityAuthentication>(identity);
             services.AddSingleton<IFulfillmentIncidents>(new IncidentsStub());
+            services.AddSingleton<IIncidentTickets, TicketCandidatesStub>();
         }));
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new("Bearer", factory.Services.GetRequiredService<IAccessTokenIssuer>()
             .Issue(identity.UserId, identity.SessionId, [role], DateTime.UtcNow, DateTime.UtcNow.AddMinutes(5)));
+        Assert.Equal(role == "Admin" ? HttpStatusCode.Forbidden : HttpStatusCode.OK,
+            (await client.GetAsync("/api/fulfillment/incident-tickets")).StatusCode);
+        Assert.Equal(role is "Staff" or "Manager" ? HttpStatusCode.OK : HttpStatusCode.Forbidden,
+            (await client.GetAsync("/api/fulfillment/incident-tickets?orderId=1")).StatusCode);
         using var report = await client.PostAsJsonAsync("/api/fulfillment/tickets/1/incidents",
             new IncidentReport("AAAAAAAAAAE=", station, "Wrong dish", Guid.NewGuid()));
         Assert.Equal(canReport ? HttpStatusCode.OK : HttpStatusCode.Forbidden, report.StatusCode);
         using var decide = await client.PostAsJsonAsync("/api/fulfillment/incidents/1/decision",
             new IncidentResolution("AAAAAAAAAAE=", IncidentDecision.Remake, "Remake", Guid.NewGuid()));
         Assert.Equal(canDecide ? HttpStatusCode.OK : HttpStatusCode.Forbidden, decide.StatusCode);
+    }
+
+    private sealed class TicketCandidatesStub : IIncidentTickets
+    {
+        public Task<IReadOnlyList<TicketView>> ReadAsync(IReadOnlyCollection<string> stations, long? orderId, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<TicketView>>([]);
     }
 
     private sealed class IncidentsStub : IFulfillmentIncidents

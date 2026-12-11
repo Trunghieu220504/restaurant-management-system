@@ -13,8 +13,15 @@ import {
     BillingApiError,
     createBillingApi,
     type BillingPaymentInput,
+    type SepayQr,
 } from "./api";
 import { RequestAttempts } from "./request-attempts";
+import { InvoiceContent } from "./invoice-content";
+import { SepayQrPanel, type SepayQrStatus } from "./sepay-qr-panel";
+
+const SEPAY_PREFIX = "SePay-";
+const SEPAY_MIN = 1000;
+const SEPAY_MAX = 500000000;
 
 export function BillingLive(
     props: {
@@ -61,6 +68,20 @@ function BillingWorkspace({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
+    const [qr, setQr] = useState<SepayQr | null>(null);
+    const [openingQr, setOpeningQr] = useState<string | null>(null);
+    async function resumeQr(code: string) {
+        setOpeningQr(code);
+        setError("");
+        try {
+            setQr(await api.sepayQr(code));
+        } catch {
+            setError("Chưa mở được QR chuyển khoản. Hãy thử lại.");
+        } finally {
+            setOpeningQr(null);
+            await invoice.refetch();
+        }
+    }
     async function write(
         operation: string,
         payload: unknown,
@@ -74,7 +95,8 @@ function BillingWorkspace({
         try {
             await action(key);
             attempts.current.complete(operation, key);
-            setNotice("Đã ghi nhận thành công.");
+            // Tạo QR chưa phải là ghi nhận khoản thu; kết quả hiện ở khung QR.
+            setNotice(operation === "sepay" ? "" : "Đã ghi nhận thành công.");
             setAmount(null);
             setTendered(null);
             setWaiver(null);
@@ -86,6 +108,12 @@ function BillingWorkspace({
                 "billing.idempotency.conflict":
                     "Yêu cầu đã được dùng cho nội dung khác. Kiểm tra lại trạng thái.",
                 "salesday.day.not_open": "Ngày bán không còn mở.",
+                "billing.sepay.unconfigured":
+                    "Cửa hàng chưa cấu hình chuyển khoản SePay. Có thể ghi nhận chuyển khoản thủ công.",
+                "billing.sepay.amount":
+                    "Số tiền QR phải từ 1.000 đến 500.000.000 đồng.",
+                "billing.sepay.code_conflict":
+                    "Mã thanh toán bị trùng. Hãy tạo lại QR.",
             };
             setError(
                 cause instanceof BillingApiError
@@ -93,6 +121,7 @@ function BillingWorkspace({
                           "Không thể ghi nhận. Hãy kiểm tra trạng thái và thử lại cùng nội dung nếu chưa rõ kết quả.")
                     : "Mất kết nối. Kiểm tra hóa đơn trước khi thử lại; yêu cầu đang giữ mã chống trùng.",
             );
+            if (operation === "sepay") await invoice.refetch();
         } finally {
             setBusy(false);
         }
@@ -134,36 +163,33 @@ function BillingWorkspace({
         );
     const bill = invoice.data;
     const due = Number(bill.due);
-    const available = Number(bill.available);
+    const available = bill.closed ? 0 : Number(bill.available);
+    const qrStatus: SepayQrStatus = qr
+        ? bill.payments.find(
+              (payment) => payment.bankReference === SEPAY_PREFIX + qr.code,
+          )?.status
+        : undefined;
+    const paymentValid =
+        amount !== null &&
+        amount > 0 &&
+        amount <= available &&
+        (method === "TIEN_MAT"
+            ? tendered !== null && tendered >= amount
+            : !!reference.trim());
+    const waiverValid =
+        waiver !== null && waiver > 0 && waiver <= available && !!reason.trim();
     return (
         <section
             className="min-w-0 space-y-4 border-t pt-4"
             aria-label="Hóa đơn và thu tiền"
         >
             <h2 className="text-xl font-semibold">Hóa đơn và thu tiền</h2>
-            <div className="grid gap-3 border-y py-4 sm:grid-cols-3">
-                <p>
-                    Tổng nghĩa vụ
-                    <strong className="block">
-                        {money(Number(bill.obligation))} VND
-                    </strong>
-                </p>
-                <p>
-                    Đã thu
-                    <strong className="block">
-                        {money(Number(bill.netCollected))} VND
-                    </strong>
-                </p>
-                <p>
-                    Còn phải thu
-                    <strong
-                        className="block text-xl text-primary"
-                        data-testid="invoice-due"
-                    >
-                        {money(due)} VND
-                    </strong>
-                </p>
-            </div>
+            <InvoiceContent invoice={bill} lines={false} />
+            <Button asChild variant="outline">
+                <Link href={`/orders/invoice?orderId=${orderId}`}>
+                    Xem hóa đơn
+                </Link>
+            </Button>
             {error && (
                 <p role="alert" className="rounded bg-red-50 p-3">
                     {error}
@@ -174,12 +200,13 @@ function BillingWorkspace({
                     {notice}
                 </p>
             )}
-            {due <= 0 && (
+            {due <= 0 && !bill.voided && (
                 <p
                     role="status"
                     className="border-l-4 border-emerald-600 bg-emerald-50 p-3 font-semibold"
                 >
-                    {Number(bill.netCollected) >= Number(bill.obligation)
+                    {Number(bill.obligation) > 0 &&
+                    Number(bill.netCollected) >= Number(bill.obligation)
                         ? "Đã thu đủ"
                         : "Không còn nghĩa vụ phải thu"}
                 </p>
@@ -193,13 +220,22 @@ function BillingWorkspace({
                     VND
                 </p>
             )}
-            {due <= 0 && Number(bill.reserved) === 0 && children}
+            {due <= 0 &&
+                Number(bill.reserved) === 0 &&
+                !bill.voided &&
+                children}
             {can("billing.payments.collect") && available > 0 && (
                 <form
                     className="grid gap-3 sm:grid-cols-2"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!amount || !businessDayId) return;
+                        if (
+                            busy ||
+                            !paymentValid ||
+                            amount === null ||
+                            !businessDayId
+                        )
+                            return;
                         const input: BillingPaymentInput = {
                             businessDayId,
                             method,
@@ -296,14 +332,7 @@ function BillingWorkspace({
                             Điền số tiền còn lại
                         </Button>
                         <Button
-                            disabled={
-                                busy ||
-                                !businessDayId ||
-                                !amount ||
-                                amount > available ||
-                                (method === "TIEN_MAT" &&
-                                    (tendered ?? 0) < amount)
-                            }
+                            disabled={busy || !businessDayId || !paymentValid}
                         >
                             {busy ? "Đang xử lý…" : "Ghi nhận khoản thu"}
                         </Button>
@@ -311,6 +340,51 @@ function BillingWorkspace({
                 </form>
             )}
             <section aria-label="Lịch sử thanh toán">
+                {qr && (
+                    <SepayQrPanel
+                        qr={qr}
+                        status={qrStatus}
+                        onDismiss={() => setQr(null)}
+                    />
+                )}
+                {method === "CHUYEN_KHOAN" &&
+                    can("billing.payments.collect") &&
+                    businessDayId &&
+                    available >= SEPAY_MIN && (
+                        <Button
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                                const charge = amount ?? available;
+                                if (
+                                    charge < SEPAY_MIN ||
+                                    charge > available ||
+                                    charge > SEPAY_MAX
+                                ) {
+                                    setError(
+                                        "Số tiền QR phải từ 1.000 đến 500.000.000 đồng và nằm trong số còn được thu.",
+                                    );
+                                    return;
+                                }
+                                void write(
+                                    "sepay",
+                                    [bill.id, businessDayId, charge],
+                                    async (key) =>
+                                        setQr(
+                                            await api.sepay(
+                                                bill.id,
+                                                businessDayId,
+                                                charge,
+                                                key,
+                                            ),
+                                        ),
+                                );
+                            }}
+                        >
+                            Tạo QR chuyển khoản · {money(amount ?? available)}{" "}
+                            VND
+                        </Button>
+                    )}
                 <h3 className="font-semibold">Lịch sử thanh toán</h3>
                 {bill.payments.length === 0 && <p>Chưa có khoản thu.</p>}
                 {bill.payments.map((payment) => (
@@ -330,6 +404,31 @@ function BillingWorkspace({
                                   ? "Chờ xác nhận"
                                   : "Đã hủy"}
                         </span>
+                        {payment.status === "CHO_XAC_NHAN" &&
+                            payment.bankReference?.startsWith(SEPAY_PREFIX) &&
+                            qr?.code !==
+                                payment.bankReference.slice(
+                                    SEPAY_PREFIX.length,
+                                ) && (
+                                <Button
+                                    variant="outline"
+                                    disabled={busy || openingQr !== null}
+                                    onClick={() =>
+                                        void resumeQr(
+                                            payment.bankReference!.slice(
+                                                SEPAY_PREFIX.length,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    {openingQr ===
+                                    payment.bankReference.slice(
+                                        SEPAY_PREFIX.length,
+                                    )
+                                        ? "Đang mở QR…"
+                                        : "Hiện QR"}
+                                </Button>
+                            )}
                         {payment.status === "CHO_XAC_NHAN" &&
                             can("billing.payments.collect") &&
                             businessDayId && (
@@ -369,7 +468,13 @@ function BillingWorkspace({
                     className="grid gap-3 border-t pt-3"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        if (!waiver || !businessDayId || !reason.trim()) return;
+                        if (
+                            busy ||
+                            !waiverValid ||
+                            waiver === null ||
+                            !businessDayId
+                        )
+                            return;
                         const input = {
                             businessDayId,
                             amount: waiver,
@@ -405,12 +510,7 @@ function BillingWorkspace({
                     </label>
                     <Button
                         variant="outline"
-                        disabled={
-                            busy ||
-                            !waiver ||
-                            waiver > available ||
-                            !businessDayId
-                        }
+                        disabled={busy || !businessDayId || !waiverValid}
                     >
                         Xác nhận miễn thu
                     </Button>

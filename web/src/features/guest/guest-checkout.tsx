@@ -1,339 +1,301 @@
 import { useEffect, useRef, useState } from "react";
-import { createRequestKey } from "@/lib/request-key";
+import { Minus, Plus, Trash2, X } from "lucide-react";
+import { MenuPhoto, menuPhotoSource } from "@/features/catalog/menu-photo";
 import {
-    guestHeaders,
-    readGuestStorage,
-    writeGuestStorage,
-} from "./guest-storage";
-
-type Line = {
-    menuItemId: string;
-    variantId: string;
-    quantity: number;
-    note: string;
-    optionIds: string[];
+    money,
+    type Dish,
+    type Line,
+    type Variant,
+    type useGuestOrders,
+} from "./use-guest-orders";
+import { maxGuestItemPortions, maxGuestBatchPortions } from "./order-limits";
+type Orders = ReturnType<typeof useGuestOrders>;
+export type Edit = {
+    dish: Dish;
+    variant: Variant;
+    line?: Line;
+    revision: string;
 };
-type Progress = {
-    status: string;
-    total: number;
-    served: number;
-    cancelled: number;
-};
-type Receipt = { id: string; status: string; progress?: Progress | null };
-type Request = { body: string; key: string };
-type SavedCheckout = { receipt: Receipt | null; request: Request | null };
-const statuses: Record<string, string> = {
-    CHO_XAC_NHAN: "Chờ xác nhận",
-    DA_XAC_NHAN: "Đã xác nhận",
-    DA_TU_CHOI: "Đã từ chối",
-    DA_HUY: "Đã hủy",
-    HUY: "Đã hủy",
-    CHO_CHE_BIEN: "Chờ chế biến",
-    DANG_LAM: "Đang chế biến",
-    SAN_SANG: "Sẵn sàng phục vụ",
-    DA_PHUC_VU: "Đã phục vụ",
-    DA_HOAN_TAT: "Đã hoàn tất",
-};
-const finalStatuses = ["DA_TU_CHOI", "DA_HUY", "HUY"];
-const isFinished = (receipt: Receipt) =>
-    finalStatuses.includes(receipt.status) ||
-    receipt.progress?.status === "DA_HOAN_TAT";
-const endpoint = "/api/public/guest-access/batches";
-
-function waitMs(r: Response) {
-    const seconds = Number(r.headers.get("Retry-After") ?? 60);
-    return 1000 * (Number.isFinite(seconds) ? Math.max(1, seconds) : 60);
+export function DishEditor({
+    edit,
+    close,
+    orders,
+}: {
+    edit: Edit;
+    close: () => void;
+    orders: Orders;
+}) {
+    const { dish, line, revision } = edit;
+    const modal = useRef<HTMLDialogElement>(null);
+    const [variant, setVariant] = useState(edit.variant);
+    const [options, setOptions] = useState(line?.optionIds ?? []);
+    const [note, setNote] = useState(line?.note ?? "");
+    useEffect(() => {
+        const dialog = modal.current!;
+        dialog.showModal();
+        return () => dialog.close();
+    }, []);
+    const extras = dish.optionGroups
+        .flatMap((g) => g.options)
+        .filter((o) => options.includes(o.id));
+    const valid =
+        extras.length === options.length &&
+        dish.optionGroups.every((g) => {
+            const n = g.options.filter((o) => options.includes(o.id)).length;
+            return n >= Number(g.min) && n <= Number(g.max);
+        });
+    const stale = !!line && orders.cart?.revision !== revision;
+    return (
+        <dialog
+            className="qr-dialog"
+            ref={modal}
+            onCancel={close}
+            aria-labelledby="edit-title"
+        >
+            <div className="qr-between">
+                <h2 id="edit-title">{dish.name}</h2>
+                <button className="qr-icon" aria-label="Đóng" onClick={close}>
+                    <X />
+                </button>
+            </div>
+            <fieldset>
+                <legend>Phân loại</legend>
+                {dish.variants.map((v) => (
+                    <label key={v.id}>
+                        <input
+                            type="radio"
+                            disabled={v.soldOut}
+                            checked={v.id === variant.id}
+                            onChange={() => setVariant(v)}
+                        />
+                        {v.name} · {v.soldOut ? "Hết hàng" : money(v.price)}
+                    </label>
+                ))}
+            </fieldset>
+            {dish.optionGroups.map((g) => (
+                <fieldset key={g.id}>
+                    <legend>
+                        {g.name} · Chọn {g.min}–{g.max}
+                    </legend>
+                    {g.options.map((o) => (
+                        <label key={o.id}>
+                            <input
+                                type="checkbox"
+                                checked={options.includes(o.id)}
+                                onChange={(e) =>
+                                    setOptions(
+                                        e.target.checked
+                                            ? [
+                                                  ...options.filter(
+                                                      (id) =>
+                                                          Number(g.max) !== 1 ||
+                                                          !g.options.some(
+                                                              (v) =>
+                                                                  v.id === id,
+                                                          ),
+                                                  ),
+                                                  o.id,
+                                              ]
+                                            : options.filter(
+                                                  (id) => id !== o.id,
+                                              ),
+                                    )
+                                }
+                            />
+                            {o.name} · +{money(o.extraPrice)}
+                        </label>
+                    ))}
+                </fieldset>
+            ))}
+            <label className="qr-note">
+                Ghi chú cho {dish.name}
+                <textarea
+                    maxLength={2000}
+                    placeholder="Ví dụ: ít đá, không hành"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                />
+            </label>
+            {stale ? (
+                <p role="alert">
+                    Giỏ hàng đã thay đổi. Đóng và mở lại món để sửa.
+                </p>
+            ) : (
+                orders.error && <p role="alert">{orders.error}</p>
+            )}
+            <button
+                className="qr-primary"
+                disabled={!valid || variant.soldOut || orders.disabled || stale}
+                onClick={async () => {
+                    if (
+                        await orders.change(
+                            {
+                                id: line?.id ?? null,
+                                menuItemId: dish.id,
+                                variantId: variant.id,
+                                quantity: line?.quantity ?? 1,
+                                optionIds: options,
+                                note,
+                            },
+                            revision,
+                        )
+                    )
+                        close();
+                }}
+            >
+                {line ? "Lưu thay đổi" : "Thêm vào giỏ"} ·{" "}
+                {money(
+                    (Number(variant.price) +
+                        extras.reduce((s, o) => s + Number(o.extraPrice), 0)) *
+                        Number(line?.quantity ?? 1),
+                )}
+            </button>
+        </dialog>
+    );
 }
 
 export function GuestCheckout({
-    client,
-    grantId,
-    count,
-    total,
-    lines,
-    valid,
-    onSent,
-    onSoldOut,
-    onBusy,
+    orders,
+    items,
+    back,
+    open,
+    sent,
 }: {
-    client: string | null;
-    grantId: string | null;
-    count: number;
-    total: number;
-    lines: Line[];
-    valid: boolean;
-    onSent: () => void;
-    onSoldOut: () => void;
-    onBusy: (busy: boolean) => void;
+    orders: Orders;
+    items: Map<string, Dish>;
+    back: () => void;
+    open: (edit: Edit) => void;
+    sent: () => void;
 }) {
-    const storageKey = grantId ? "guest-checkout:" + grantId : null;
-    const [saved] = useState(() =>
-        storageKey ? readGuestStorage<SavedCheckout>(storageKey) : null,
-    );
-    const [receipt, setReceipt] = useState<Receipt | null>(
-        saved?.receipt ?? null,
-    );
-    const [message, setMessage] = useState("");
-    const [tracking, setTracking] = useState("");
-    const [busy, setBusy] = useState(false);
-    const [until, setUntil] = useState(0);
-    const [denied, setDenied] = useState(false);
-    const [withdrawing, setWithdrawing] = useState(false);
-    const request = useRef<Request | null>(saved?.request ?? null);
-    useEffect(() => {
-        if (storageKey)
-            writeGuestStorage(storageKey, {
-                receipt,
-                request: request.current,
-            });
-    }, [storageKey, receipt]);
-    const pending = useRef(false);
-    useEffect(() => {
-        if (!until) return;
-        const timer = setTimeout(
-            () => setUntil(0),
-            Math.max(0, until - Date.now()),
-        );
-        return () => clearTimeout(timer);
-    }, [until]);
-    const id = receipt?.id;
-    const finished = !!receipt && isFinished(receipt);
-    useEffect(() => {
-        // A poll still in flight must not overwrite the result of a cancellation.
-        if (!client || !id || denied || withdrawing || finished) return;
-        const headers = guestHeaders(client);
-        const controller = new AbortController();
-        let timer: ReturnType<typeof setTimeout>;
-        async function poll() {
-            let delay = 5000;
-            try {
-                const res = await fetch(
-                    endpoint + "/" + encodeURIComponent(id!),
-                    {
-                        headers,
-                        signal: controller.signal,
-                        credentials: "same-origin",
-                        cache: "no-store",
-                    },
-                );
-                if (res.status === 401 || res.status === 403) {
-                    setDenied(true);
-                    setTracking(
-                        "Phiên không còn quyền theo dõi. Hãy quét mã mới.",
-                    );
-                    return;
-                }
-                if (res.status === 429) {
-                    delay = waitMs(res);
-                    setTracking("Đang chờ cập nhật theo giới hạn của máy chủ.");
-                } else {
-                    if (!res.ok) throw Error();
-                    const data: Receipt = await res.json();
-                    if (data.id !== id || typeof data.status !== "string")
-                        throw Error();
-                    if (controller.signal.aborted) return;
-                    setReceipt(data);
-                    setTracking("");
-                    if (isFinished(data)) return;
-                }
-            } catch {
-                if (controller.signal.aborted) return;
-                setTracking("Chưa cập nhật được trạng thái. Đang thử lại.");
-            }
-            if (!controller.signal.aborted) timer = setTimeout(poll, delay);
-        }
-        void poll();
-        return () => {
-            controller.abort();
-            clearTimeout(timer);
-        };
-    }, [client, id, denied, withdrawing, finished]);
-    async function withdraw() {
-        if (!client || !id || withdrawing) return;
-        setWithdrawing(true);
-        setMessage("");
-        try {
-            const response = await fetch(
-                endpoint + "/" + encodeURIComponent(id) + "/cancel",
-                {
-                    method: "POST",
-                    credentials: "same-origin",
-                    cache: "no-store",
-                    headers: guestHeaders(client),
-                },
-            );
-            if (response.status === 401 || response.status === 403) {
-                setDenied(true);
-                setMessage(
-                    "Phiên không còn hiệu lực. Hãy xin nhân viên mã mới.",
-                );
-                return;
-            }
-            if (!response.ok) {
-                setMessage(
-                    response.status === 409
-                        ? "Nhân viên đã xử lý đợt này nên không hủy được."
-                        : response.status === 429
-                          ? "Quá nhiều yêu cầu. Vui lòng thử lại sau."
-                          : "Chưa hủy được đợt gọi món. Vui lòng thử lại.",
-                );
-                return;
-            }
-            const data: Receipt = await response.json();
-            if (data.id !== id || typeof data.status !== "string")
-                throw Error();
-            setReceipt(data);
-            setTracking("");
-        } catch {
-            setMessage("Chưa hủy được đợt gọi món. Vui lòng thử lại.");
-        } finally {
-            setWithdrawing(false);
-        }
-    }
-    async function send() {
-        if (!client || !count || !valid || pending.current || until || denied)
-            return;
-        pending.current = true;
-        setBusy(true);
-        onBusy(true);
-        setMessage("");
-        try {
-            const body = JSON.stringify({
-                lines: lines.flatMap(({ quantity, ...portion }) =>
-                    Array.from({ length: quantity }, () => portion),
-                ),
-            });
-            if (request.current?.body !== body)
-                request.current = { body, key: createRequestKey() };
-            if (storageKey)
-                writeGuestStorage(storageKey, {
-                    receipt,
-                    request: request.current,
-                });
-            const response = await fetch(endpoint, {
-                method: "POST",
-                credentials: "same-origin",
-                cache: "no-store",
-                headers: {
-                    ...guestHeaders(client),
-                    "Content-Type": "application/json",
-                    "Idempotency-Key": request.current.key,
-                },
-                body,
-            });
-            if (response.status === 401 || response.status === 403) {
-                setDenied(true);
-                setMessage(
-                    "Phiên không còn hiệu lực. Hãy xin nhân viên mã mới.",
-                );
-                return;
-            }
-            if (response.status === 429) {
-                setUntil(Date.now() + waitMs(response));
-                setMessage(
-                    "Quá nhiều yêu cầu. Vui lòng chờ trước khi gửi lại.",
-                );
-                return;
-            }
-            const problem =
-                response.status === 400
-                    ? await response.json().catch(() => null)
-                    : null;
-            if (
-                problem?.code === "sales.batch.line_invalid" ||
-                response.status === 422
-            ) {
-                onSoldOut();
-                setMessage(
-                    "Thực đơn đã thay đổi. Kiểm tra món, giá và lựa chọn trước khi gửi lại.",
-                );
-                request.current = null;
-                if (storageKey)
-                    writeGuestStorage(storageKey, { receipt, request: null });
-                return;
-            }
-            if (!response.ok) throw Error();
-            const data: Receipt = await response.json();
-            if (!data.id || typeof data.status !== "string") throw Error();
-            setReceipt(data);
-            setTracking("");
-            request.current = null;
-            if (storageKey)
-                writeGuestStorage(storageKey, { receipt: data, request: null });
-            onSent();
-        } catch {
-            setMessage(
-                "Chưa xác nhận được kết quả. Hãy thử gửi lại cùng giỏ món.",
-            );
-        } finally {
-            pending.current = false;
-            setBusy(false);
-            onBusy(false);
-        }
-    }
-    return (
-        <section
-            aria-label="Giỏ và trạng thái gọi món"
-            className="guest-checkout sticky bottom-0 z-30 mx-auto max-w-xl space-y-1 rounded-xl bg-white px-4 py-2 shadow-sm"
-        >
-            {count > 0 && (
-                <>
-                    <h2 className="font-bold">Giỏ món · {count} phần</h2>
-                    <p>Tổng cộng {total.toLocaleString("vi-VN")} đ</p>
-                    {!client && (
-                        <p>
-                            Giỏ tạm · Chưa gửi món. Hãy hỏi nhân viên nếu phiên
-                            bàn chưa hỗ trợ gửi món.
-                        </p>
-                    )}
-                    {count > 50 && <p>Mỗi đợt gọi món tối đa 50 phần.</p>}
-                    {!valid && (
-                        <p>
-                            Kiểm tra lại món trong giỏ và số tùy chọn cần chọn.
-                        </p>
-                    )}
-                    <button
-                        className="rounded-lg bg-primary px-4 py-3 font-semibold text-white disabled:bg-slate-600"
-                        disabled={
-                            !client ||
-                            !valid ||
-                            count > 50 ||
-                            busy ||
-                            !!until ||
-                            denied
-                        }
-                        onClick={send}
-                    >
-                        {busy ? "Đang gửi…" : "Gửi đợt gọi món"}
-                    </button>
-                </>
-            )}
-            {message && <p role="alert">{message}</p>}
-            {receipt && !denied && grantId && (
-                <p aria-live="polite">
-                    Đợt vừa gửi ·{" "}
-                    {statuses[receipt.progress?.status ?? receipt.status] ??
-                        receipt.status}
-                    {receipt.progress && receipt.progress.cancelled > 0 && (
-                        <>
-                            {" "}
-                            · Đã phục vụ {receipt.progress.served}/
-                            {receipt.progress.total} phần · Hủy{" "}
-                            {receipt.progress.cancelled} phần
-                        </>
-                    )}
-                </p>
-            )}
-            {tracking && <p aria-live="polite">{tracking}</p>}
-            {client && !denied && receipt?.status === "CHO_XAC_NHAN" && (
-                <button
-                    className="min-h-11 rounded-lg px-3 text-sm underline disabled:opacity-60"
-                    disabled={withdrawing || busy}
-                    onClick={withdraw}
-                >
-                    {withdrawing ? "Đang hủy…" : "Hủy đợt đang chờ"}
+    const { cart, disabled, busy, change } = orders;
+    if (!cart) return <p>Đang tải giỏ hàng…</p>;
+    if (!cart.items.length)
+        return (
+            <div className="qr-empty">
+                <h2>Giỏ hàng của bạn đang trống.</h2>
+                <p>Tạm tính 0 đ</p>
+                <button className="qr-primary" onClick={back}>
+                    Khám phá thực đơn
                 </button>
-            )}
-        </section>
+            </div>
+        );
+    const count = cart.items.reduce((n, i) => n + Number(i.quantity), 0);
+    const available = (line: Line) =>
+        items
+            .get(line.menuItemId)
+            ?.variants.find((v) => v.id === line.variantId && !v.soldOut);
+    return (
+        <>
+            {cart.items.map((line) => {
+                const dish = items.get(line.menuItemId),
+                    variant = available(line),
+                    n = Number(line.quantity);
+                const limit =
+                    count >= maxGuestBatchPortions ||
+                    cart.items
+                        .filter((i) => i.menuItemId === line.menuItemId)
+                        .reduce((s, i) => s + Number(i.quantity), 0) >=
+                        maxGuestItemPortions;
+                const update = (quantity: number) =>
+                    void change({
+                        id: line.id,
+                        menuItemId: line.menuItemId,
+                        variantId: line.variantId,
+                        optionIds: line.optionIds,
+                        note: line.note,
+                        quantity,
+                    });
+                return (
+                    <article className="qr-row" key={line.id}>
+                        <MenuPhoto
+                            src={menuPhotoSource(
+                                line.menuItemId,
+                                dish?.imageObjectKey,
+                            )}
+                        />
+                        <div className="qr-grow">
+                            <div className="qr-between">
+                                <h3>{line.name}</h3>
+                                <strong>
+                                    {money(n * Number(line.unitPrice))}
+                                </strong>
+                            </div>
+                            <small>
+                                {[line.variant, ...line.options].join(" · ")} ·{" "}
+                                {money(line.unitPrice)}
+                            </small>
+                            {line.note && <p>{line.note}</p>}
+                            {!dish || !variant ? (
+                                <p role="alert">Món đã hết hoặc ngừng bán.</p>
+                            ) : (
+                                <button
+                                    className="qr-link"
+                                    disabled={disabled}
+                                    onClick={() =>
+                                        open({
+                                            dish,
+                                            variant,
+                                            line,
+                                            revision: cart.revision,
+                                        })
+                                    }
+                                >
+                                    Tùy chọn & ghi chú
+                                </button>
+                            )}
+                            <div className="qr-between">
+                                <div className="qr-counter">
+                                    <button
+                                        disabled={disabled}
+                                        aria-label={
+                                            "Giảm số lượng " + line.name
+                                        }
+                                        onClick={() => update(n - 1)}
+                                    >
+                                        <Minus size={16} />
+                                    </button>
+                                    <b>{n}</b>
+                                    <button
+                                        disabled={disabled || !variant || limit}
+                                        aria-label={
+                                            "Tăng số lượng " + line.name
+                                        }
+                                        onClick={() => update(n + 1)}
+                                    >
+                                        <Plus size={16} />
+                                    </button>
+                                </div>
+                                <button
+                                    disabled={disabled}
+                                    className="qr-icon"
+                                    aria-label={"Xóa " + line.name}
+                                    onClick={() => update(0)}
+                                >
+                                    <Trash2 size={18} />
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                );
+            })}
+            <button className="qr-link" onClick={back}>
+                + Tiếp tục chọn món
+            </button>
+            <div className="qr-confirm">
+                <div className="qr-between">
+                    <span>Tạm tính · {count} phần</span>
+                    <strong>{money(cart.total)}</strong>
+                </div>
+                <button
+                    className="qr-primary"
+                    disabled={disabled || cart.items.some((i) => !available(i))}
+                    onClick={async () => {
+                        if (await change(null)) sent();
+                    }}
+                >
+                    {busy ? "Đang xử lý…" : "Xác nhận đặt món"}
+                </button>
+            </div>
+        </>
     );
 }

@@ -167,20 +167,27 @@ public sealed class AuditSqlServerTests(AuditSqlServerFixture fixture) : IClassF
     [SqlServerFact]
     public async Task Manager_can_read_bounded_payload_but_staff_admin_and_anonymous_cannot()
     {
-        var input = Message();
-        await using (var db = fixture.Database()) await new AuditLog(db, TimeProvider.System).AppendAsync(input);
+        var input = Message() with { SourceModule = "Billing" };
+        await using (var db = fixture.Database())
+        {
+            var sink = new AuditLog(db, TimeProvider.System);
+            await sink.AppendAsync(input);
+            await sink.AppendAsync(input with { EventId = Guid.NewGuid(), SourceModule = "Sales" });
+        }
         using var anonymous = fixture.Host.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/audit/logs")).StatusCode);
         foreach (var role in new[] { "Manager", "Staff", "Admin" })
         {
             var login = await fixture.LoginAsync(role);
             using var client = fixture.Client(login.Token);
-            var response = await client.GetAsync($"/api/audit/logs?actorId={input.ActorId:D}");
+            var response = await client.GetAsync($"/api/audit/logs?actorId={input.ActorId:D}&sourceModule=Billing");
             Assert.Equal(role == "Manager" ? HttpStatusCode.OK : HttpStatusCode.Forbidden, response.StatusCode);
             if (role != "Manager") continue;
             Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
             var page = await response.Content.ReadFromJsonAsync<AuditLogPage>();
             var item = Assert.Single(page!.Items);
+            Assert.Equal(1, page.Total);
+            Assert.Equal("Billing", item.SourceModule);
             Assert.Equal(input.EventId, item.EventId);
             Assert.Equal(input.Reason, item.Reason);
             Assert.Equal(1, page.Page);
@@ -201,7 +208,8 @@ public sealed class AuditSqlServerTests(AuditSqlServerFixture fixture) : IClassF
         foreach (var query in new[] { "page=0", "page=-1", "page=oops", "pageSize=0", "pageSize=101", "page=2147483647&pageSize=100",
             "actorId=bad", "actorId=00000000-0000-0000-0000-000000000000", "actorId=", "entityType=", "entityId=%20",
             "entityId=" + new string('x', 101), "fromUtc=2026-11-19", "fromUtc=2026-11-19T00%3A00%3A00%2B07%3A00",
-            "fromUtc=2026-11-20T00%3A00%3A00Z&toUtc=2026-11-19T00%3A00%3A00Z", "page=1&page=2", "unknown=1", "Page=1" })
+            "fromUtc=2026-11-20T00%3A00%3A00Z&toUtc=2026-11-19T00%3A00%3A00Z", "page=1&page=2", "unknown=1", "Page=1",
+            "sourceModule=", "sourceModule=billing", "sourceModule=Billing&sourceModule=Sales" })
         {
             var response = await client.GetAsync("/api/audit/logs?" + query);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -256,7 +264,7 @@ public sealed class AuditSqlServerTests(AuditSqlServerFixture fixture) : IClassF
         var get = path.GetProperty("get");
         Assert.Equal("GetAuditLogs", get.GetProperty("operationId").GetString());
         foreach (var status in new[] { "200", "400", "401", "403" }) Assert.True(get.GetProperty("responses").TryGetProperty(status, out _));
-        Assert.Equal(new[] { "actorId", "entityId", "entityType", "fromUtc", "page", "pageSize", "toUtc" },
+        Assert.Equal(new[] { "actorId", "entityId", "entityType", "fromUtc", "page", "pageSize", "sourceModule", "toUtc" },
             get.GetProperty("parameters").EnumerateArray().Select(x => x.GetProperty("name").GetString()).Order());
     }
 

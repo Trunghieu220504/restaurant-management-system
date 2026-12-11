@@ -22,6 +22,11 @@
 }
 
 :root {
+    --restaurant-gold: #e5b370;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
     --background: #f4f7f6;
     --foreground: #182c28;
     --primary: #115e59;
@@ -33,15 +38,47 @@
     --card-foreground: #171717;
 }
 
+.restaurant-logo {
+    flex-shrink: 0;
+    color: var(--restaurant-gold);
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    padding: 6px;
+}
+
 * {
     box-sizing: border-box;
     letter-spacing: 0;
 }
 
 body {
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom)
+        var(--safe-left);
     background: var(--background);
     color: var(--foreground);
     font-family: Arial, Helvetica, sans-serif;
+}
+
+aside.app-sidebar {
+    top: var(--safe-top);
+    height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+    overflow-y: auto;
+}
+
+.app-sidebar[open] {
+    inset: var(--safe-top) auto var(--safe-bottom) var(--safe-left);
+    height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+}
+
+.app-header,
+.guest-header {
+    top: var(--safe-top);
+}
+
+.app-bottom-nav {
+    left: var(--safe-left);
+    right: var(--safe-right);
+    padding-bottom: calc(0.5rem + var(--safe-bottom));
 }
 
 @layer base {
@@ -90,6 +127,9 @@ body {
 }
 
 @media print {
+    body {
+        padding: 0;
+    }
     body > [data-billing-print] {
         display: block;
     }
@@ -436,42 +476,89 @@ button:disabled {
     border-radius: 12px;
 }
 .login-page {
+    --login-gold: var(--restaurant-gold);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     min-height: 100dvh;
-    background: #fff;
+    background: #123833
+        linear-gradient(90deg, #0a211dcc 0%, #0c292552 38%, #123833 70%);
+    background-image:
+        linear-gradient(90deg, #0a211dcc 0%, #0c292552 38%, #123833 70%),
+        linear-gradient(0deg, #123833 0%, transparent 52%),
+        url("/images/login-table.webp");
+    background-size: cover;
+    background-position:
+        center,
+        center,
+        left center;
+    color: #fff8ed;
 }
 .login-brand {
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: flex-end;
     align-items: flex-start;
     padding: clamp(32px, 7vw, 120px);
-    background: #0e514d;
-    color: white;
     gap: 16px;
 }
 .login-brand > svg {
     padding: 12px;
     box-sizing: content-box;
-    background: #ffffff15;
-    border: 1px solid #ffffff22;
-    border-radius: 15px;
+    color: var(--login-gold);
+    background: #123833;
+    border: 1px solid #e5b37080;
+    border-radius: 50%;
 }
 .login-brand h2 {
-    font-weight: 750;
-    font-size: clamp(30px, 4vw, 52px);
-    letter-spacing: -0.03em;
+    font-family: Georgia, serif;
+    font-weight: 400;
+    font-size: 56px;
+    line-height: 1.08;
 }
 .login-brand p {
-    color: #c7e4dd;
+    color: #e2ede6;
     font-size: 18px;
 }
 .login-form {
     align-self: center;
     justify-self: center;
-    max-width: 440px;
-    padding: 40px;
+    max-width: 480px;
+    padding: 36px;
+}
+.login-form .text-muted-foreground {
+    color: #d6e3da;
+}
+.login-form .text-primary {
+    color: var(--login-gold);
+}
+.login-form input {
+    min-height: 44px;
+    background: #f9f4ea;
+    color: #172f30;
+}
+.login-form input[aria-invalid="true"] {
+    border-color: #ffc0af;
+}
+.login-form [role="alert"] {
+    color: #ffc0af;
+}
+.login-form .login-submit {
+    background: var(--login-gold);
+    color: #272016;
+}
+.login-form .login-submit:hover {
+    background: #f0c58c;
+}
+.login-form :focus-visible {
+    outline: 2px solid #fff2d8;
+    outline-offset: 3px;
+}
+.login-form .login-password-toggle {
+    color: #31504a;
+}
+.login-form .login-password-toggle:focus-visible {
+    outline-color: #31504a;
+    outline-offset: -4px;
 }
 @media (max-width: 767px) {
     .app-content {
@@ -500,20 +587,44 @@ button:disabled {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .login-page {
-        display: grid;
         grid-template-columns: 1fr;
-        align-content: center;
-        background: var(--background);
-        padding: 24px;
+        grid-template-rows: auto 1fr;
+        background-image:
+            linear-gradient(180deg, #0a211d85 0%, #123833 260px),
+            url("/images/login-table.webp");
+        background-size:
+            100% 100%,
+            auto 310px;
+        background-position:
+            center,
+            center top;
+        background-repeat: no-repeat;
     }
     .login-brand {
-        display: none;
+        min-height: 210px;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 16px 12px;
+        gap: 8px;
+        text-align: center;
+    }
+    .login-brand h2 {
+        font-size: 40px;
+    }
+    .login-brand > svg {
+        width: 26px;
+        height: 26px;
+        padding: 8px;
+    }
+    .login-brand p {
+        font-size: 15px;
     }
     .login-form {
-        padding: 28px 22px;
-        background: #fff;
-        border: 1px solid var(--border);
-        border-radius: 16px;
+        align-self: start;
+        padding: 12px 24px 24px;
+    }
+    .login-form-brand {
+        display: none;
     }
 }
 @media print {

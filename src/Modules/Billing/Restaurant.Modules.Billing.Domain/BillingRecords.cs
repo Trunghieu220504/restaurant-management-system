@@ -8,6 +8,10 @@ public sealed class HoaDon
     public Guid NgayBanLapId { get; set; }
     public DateTime TaoLuc { get; set; }
     public DateTime? DongLuc { get; set; }
+    public DateTime? HuyLuc { get; set; }
+    public string? KieuGiamGia { get; set; }
+    public decimal GiaTriGiamGia { get; set; }
+    public decimal SoTienGiamGia { get; set; }
     public byte[] Version { get; set; } = [];
 }
 

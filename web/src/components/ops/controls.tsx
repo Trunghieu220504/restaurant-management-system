@@ -79,6 +79,7 @@ export function MoneyInput({
 }) {
     const [invalid, setInvalid] = useState(false);
     const [touched, setTouched] = useState(false);
+    const [focused, setFocused] = useState(false);
     const error = invalid
         ? "Chỉ nhập số nguyên không âm trong giới hạn an toàn."
         : touched && min !== undefined && value === null
@@ -96,12 +97,22 @@ export function MoneyInput({
                     inputMode="numeric"
                     autoComplete="off"
                     disabled={disabled}
-                    onBlur={() => setTouched(true)}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => {
+                        setFocused(false);
+                        setTouched(true);
+                    }}
                     onInvalid={() => setTouched(true)}
                     required={min !== undefined}
                     aria-invalid={!!error}
                     aria-describedby={error ? `${id}-error` : undefined}
-                    value={value === null ? "" : money(value)}
+                    value={
+                        value === null
+                            ? ""
+                            : focused
+                              ? String(value)
+                              : money(value)
+                    }
                     onChange={(event) => {
                         setTouched(true);
                         if (
