@@ -406,7 +406,11 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
         Assert.Empty((await Read(other.Token)).Items);
         using var forged = await Request(other.Token, HttpMethod.Put, "/cart", new
         {
-            sessionId = session, tableId = 1, id = item.Id, revision = draft.Revision, quantity = 0
+            sessionId = session,
+            tableId = 1,
+            id = item.Id,
+            revision = draft.Revision,
+            quantity = 0
         });
         Assert.Equal(HttpStatusCode.Conflict, forged.StatusCode);
         using var stale = await Request(a.Token, HttpMethod.Post, "/batches", new { cartRevision = empty.Revision }, Guid.NewGuid());

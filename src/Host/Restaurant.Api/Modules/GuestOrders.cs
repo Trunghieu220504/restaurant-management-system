@@ -78,9 +78,14 @@ internal static class GuestOrders
                                   select new
                                   {
                                       BatchId = batch.Id,
-                                      batch.TaoLuc, batch.SoDot, batch.DonHangId, order.MaDon,
+                                      batch.TaoLuc,
+                                      batch.SoDot,
+                                      batch.DonHangId,
+                                      order.MaDon,
                                       OrderState = order.TrangThai,
-                                      portion.MonId, portion.GiaMonChot, portion.GhiChu,
+                                      portion.MonId,
+                                      portion.GiaMonChot,
+                                      portion.GhiChu,
                                       BatchStatus = batch.TrangThai,
                                       PortionId = portion.Id,
                                       PortionStatus = portion.TrangThai,
@@ -106,7 +111,10 @@ internal static class GuestOrders
                 var first = batch.First();
                 var items = batch.GroupBy(p => new
                 {
-                    p.MonId, p.TenMonChot, p.TenBienTheChot, p.GhiChu,
+                    p.MonId,
+                    p.TenMonChot,
+                    p.TenBienTheChot,
+                    p.GhiChu,
                     Price = p.GiaMonChot + extras[p.PortionId].Sum(o => o.GiaCongChot),
                     Options = System.Text.Json.JsonSerializer.Serialize(extras[p.PortionId].Select(o => o.TenTuyChonChot)),
                     Status = p.OrderState == OrderStatus.Cancelled ? BatchStatus.Cancelled :
