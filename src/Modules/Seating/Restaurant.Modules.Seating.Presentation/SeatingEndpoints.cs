@@ -17,7 +17,7 @@ public static class SeatingEndpoints
             [Microsoft.AspNetCore.Mvc.FromServices] IGuestAccess access, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
-            return TryActor(http, out var actor) ? Respond(await access.InviteAsync(id, actor, ct)) : Results.Unauthorized();
+            return TryActor(http, out var actor) ? Respond(await access.InviteAsync(id, actor, ct, shared: true)) : Results.Unauthorized();
         }).RequireAuthorization(p => p.RequireClaim("permission", SessionsPermission)).WithName("SeatingGuestInvite").Produces<GuestInvite>();
         var guest = endpoints.MapGroup("/api/public/guest-access").AllowAnonymous().WithTags("Seating");
         guest.MapPost("/exchange", async (GuestExchange request, HttpContext http,
@@ -48,6 +48,12 @@ public static class SeatingEndpoints
             if (result.Error is "qr.token.expired" or "qr.token.revoked" or "qr.token.invalid" &&
                 http.Request.Headers.Authorization.Count == 0 && GuestBrowserAccess.CookieName(http.Request) is { } name)
                 http.Response.Cookies.Delete(name, GuestBrowserAccess.Cookie());
+            if (result.Value is { } session)
+            {
+                var config = http.RequestServices.GetService(typeof(Microsoft.Extensions.Configuration.IConfiguration))
+                    as Microsoft.Extensions.Configuration.IConfiguration;
+                return Results.Ok(session with { StoreName = config?["Billing:StoreName"] });
+            }
             return Respond(result);
         }).RequireRateLimiting("qr-read").WithName("GuestSession").Produces<GuestSession>();
 

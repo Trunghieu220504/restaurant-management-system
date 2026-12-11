@@ -1,99 +1,38 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockIdentity } from "./helpers/identity";
-import { mockPublicMenu } from "./helpers/public-menu";
+import { QrSession } from "./helpers/qr-session";
 
 const day = "active-day";
 const dayData = { id: day, businessDate: "2026-12-05", status: "DANG_BAN" };
-const clientHeader = "X-Guest-Client";
 
 test("QR restores a draft, tracks preparation and purges the draft when access is revoked", async ({
     page,
 }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    const api = new QrSession();
     await page.clock.install();
-    await mockPublicMenu(page);
-    let exchanged = 0;
-    let revoked = false;
-    let tab: string | null = null;
-    let unavailable = false;
-    let progress = "CHO_XAC_NHAN";
-    const guestApi = "**/api/public/guest-access/";
-    await page.route(guestApi + "exchange", async (route) => {
-        exchanged++;
-        tab = await route.request().headerValue(clientHeader);
-        return exchanged === 1
-            ? route.fulfill({ status: 204 })
-            : route.fulfill({ status: 409, json: { code: "qr.code.used" } });
-    });
-    await page.route(guestApi + "session", async (route) => {
-        expect(await route.request().headerValue(clientHeader)).toBe(tab);
-        expect(await route.request().headerValue("Authorization")).toBeNull();
-        if (revoked)
-            return route.fulfill({
-                status: 401,
-                json: { code: "qr.token.revoked" },
-            });
-        if (unavailable) return route.abort();
-        return route.fulfill({
-            json: {
-                tableName: "Bàn 17",
-                canSubmitOrders: true,
-                grantId: "test-grant",
-                expiresAt: new Date(Date.now() + 240000).toISOString(),
-            },
-        });
-    });
-    await page.route(guestApi + "batches", async (route) => {
-        expect(await route.request().headerValue(clientHeader)).toBe(tab);
-        expect(route.request().postDataJSON().lines).toEqual([
-            { menuItemId: "i0", variantId: "v0", note: "Ít đá", optionIds: [] },
-        ]);
-        return route.fulfill({ json: { id: "1", status: "CHO_XAC_NHAN" } });
-    });
-    await page.route(guestApi + "batches/1", (route) =>
-        route.fulfill({
-            json: {
-                id: "1",
-                status: progress === "CHO_XAC_NHAN" ? progress : "DA_XAC_NHAN",
-                progress: {
-                    status: progress,
-                    served: ["DA_PHUC_VU", "DA_HOAN_TAT"].includes(progress)
-                        ? 1
-                        : 0,
-                    total: 1,
-                    cancelled: 0,
-                },
-            },
-        }),
-    );
-    await page.goto("/guest/T17#j=test-invite");
-    await expect(page.getByRole("status")).toHaveText("Đã vào phiên · Bàn 17");
+    await api.attach(page);
+    await page.goto("/guest/T17#j=first");
     await page
         .getByRole("button", { name: "Chọn", exact: true })
         .first()
         .click();
-    await page.getByRole("textbox", { name: /Ghi chú cho/ }).fill("Ít đá");
+    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    await page.getByRole("button", { name: /Tùy chọn/ }).click();
+    await page.getByRole("textbox", { name: /Ghi chú/ }).fill("Ít đá");
+    await page.getByRole("button", { name: /Lưu thay đổi/ }).click();
+    await expect(page.getByText("Ít đá")).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("status")).toHaveText("Đã vào phiên · Bàn 17");
-    await expect(page.getByText("Giỏ món · 1 phần")).toBeVisible();
-    await expect(
-        page.getByRole("textbox", { name: /Ghi chú cho/ }),
-    ).toHaveValue("Ít đá");
-    expect(exchanged).toBe(1);
-    await page.evaluate(() => {
-        location.hash = "j=test-invite";
-    });
-    await expect.poll(() => exchanged).toBe(2);
-    await expect(page.getByRole("status")).toHaveText("Đã vào phiên · Bàn 17");
-    unavailable = true;
-    await page.clock.runFor(21000);
+    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    await expect(page.getByText("Ít đá")).toBeVisible();
+    await page.route("**/guest-access/session", (r) => r.abort());
+    await page.clock.fastForward(16000);
     await expect(page.getByRole("status")).toContainText("Mất kết nối");
-    await expect(
-        page.getByRole("button", { name: "Gửi đợt gọi món" }),
-    ).toBeDisabled();
-    unavailable = false;
-    await page.clock.runFor(6000);
-    await page.getByRole("button", { name: "Gửi đợt gọi món" }).click();
+    const send = page.getByRole("button", { name: "Xác nhận đặt món" });
+    await expect(send).toBeDisabled();
+    await page.unroute("**/guest-access/session");
+    await page.clock.fastForward(5000);
+    await send.click();
+    await expect(page.getByText("Lần gọi món 01")).toBeVisible();
     for (const [code, label] of [
         ["CHO_XAC_NHAN", "Chờ xác nhận"],
         ["DANG_LAM", "Đang chế biến"],
@@ -101,26 +40,20 @@ test("QR restores a draft, tracks preparation and purges the draft when access i
         ["DA_PHUC_VU", "Đã phục vụ"],
         ["DA_HOAN_TAT", "Đã hoàn tất"],
     ]) {
-        progress = code;
-        await page.clock.runFor(5100);
-        await expect(page.getByText("Đợt vừa gửi · " + label)).toBeVisible();
+        api.orders[0].status = code;
+        await page.clock.fastForward(9000);
+        await expect(page.getByText(label).first()).toBeVisible();
     }
-    await page.reload();
-    await expect(page.getByText("Đợt vừa gửi · Đã hoàn tất")).toBeVisible();
-    await page
-        .getByRole("button", { name: "Chọn", exact: true })
-        .first()
-        .click();
-    revoked = true;
-    await page.clock.runFor(21000);
-    await expect(page.getByRole("status")).toContainText("Phiên bàn đã đóng");
-    await expect(page.getByText("Giỏ món · 1 phần")).toHaveCount(0);
-    await expect(page.getByText("Đợt vừa gửi · Đã hoàn tất")).toHaveCount(0);
+    api.reopen();
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole("status")).toContainText(
+        "Phiên gọi món đã kết thúc",
+    );
+    await expect(page.getByText("Ít đá")).toHaveCount(0);
     await expect(
         page.getByRole("heading", { name: "Trà đào · Ly" }),
     ).toBeVisible();
 });
-
 const documents = [
     { id: 1, kind: "HOA_DON", number: "UAT-INVOICE" },
     { id: 2, kind: "PHIEU_THU", number: "UAT-RECEIPT" },

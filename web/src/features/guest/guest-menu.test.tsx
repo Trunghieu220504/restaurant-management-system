@@ -9,7 +9,8 @@ vi.mock("./guest-access", () => ({
             grantId: "grant",
             client: "client",
             connected: true,
-            canSubmit: true,
+            canSubmitOrders: true,
+            sessionId: "s",
             tableName: "Bàn 1",
         },
         pending: false,
@@ -23,6 +24,7 @@ const batches = "/api/public/guest-access/batches";
 
 beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("scrollTo", vi.fn());
     sessionStorage.clear();
     const browserStorage = new Map<string, string>();
     vi.stubGlobal("localStorage", {
@@ -51,99 +53,109 @@ function button(name: string) {
     return match!;
 }
 
-it("edits only the draft, keeps submitted batches read-only after reload, and sends new batches separately", async () => {
-    const submitted: unknown[] = [];
-    const mutations: string[] = [];
+it("keeps the server draft separate from submitted read-only batches across reloads", async () => {
+    const cartUrl = "/api/public/guest-access/cart";
+    const requests: unknown[] = [];
+    let revision = 0,
+        qty = 0;
+    const line = {
+        id: "line",
+        menuItemId: "i",
+        variantId: "v",
+        name: "Trà đào",
+        variant: "Ly",
+        optionIds: [],
+        options: [],
+        unitPrice: 30000,
+        note: null,
+    };
     vi.stubGlobal(
         "fetch",
         vi.fn(async (url: string, init?: RequestInit) => {
-            if (init?.method === "POST") {
-                mutations.push(url);
-                submitted.push(JSON.parse(init.body as string));
-                return Response.json({
-                    id: String(submitted.length),
-                    status: "CHO_XAC_NHAN",
-                });
-            }
-            if (url.startsWith(batches + "/"))
-                return Response.json({
-                    id: url.split("/").at(-1),
-                    status: "CHO_XAC_NHAN",
-                });
             if (url === "/api/public/menu")
                 return Response.json({
-                    businessDayId: "day",
                     groups: [
                         {
-                            id: "drinks",
+                            id: "g",
                             name: "Đồ uống",
-                            items: ["Trà đào", "Nước cam"].map((name, i) => ({
-                                id: "i" + i,
-                                name,
-                                imageObjectKey: null,
-                                variants: [
-                                    { id: "v" + i, name: "Ly", price: 30000 },
-                                ],
-                                optionGroups: [],
-                            })),
+                            items: [
+                                {
+                                    id: "i",
+                                    name: "Trà đào",
+                                    variants: [
+                                        { id: "v", name: "Ly", price: 30000 },
+                                    ],
+                                    optionGroups: [],
+                                },
+                            ],
                         },
                     ],
                 });
-            throw Error("Unexpected request: " + url);
+            if (url === cartUrl) {
+                if (init?.method === "PUT") {
+                    const body = JSON.parse(String(init.body));
+                    expect(body.revision).toBe(String(revision));
+                    qty = body.quantity;
+                    revision++;
+                }
+                return Response.json({
+                    revision: String(revision),
+                    items: qty ? [{ ...line, quantity: qty }] : [],
+                    total: qty * 30000,
+                });
+            }
+            if (url !== batches) throw Error(url);
+            if (init?.method === "POST") {
+                requests.push(JSON.parse(String(init.body)));
+                qty = 0;
+                revision++;
+                return Response.json({
+                    id: String(requests.length),
+                    status: "CHO_XAC_NHAN",
+                });
+            }
+            return Response.json(
+                requests.map((_, i) => ({
+                    id: String(i),
+                    createdAt: new Date().toISOString(),
+                    items: [
+                        {
+                            ...line,
+                            status: "CHO_XAC_NHAN",
+                            quantity: 1,
+                            total: 30000,
+                        },
+                    ],
+                    total: 30000,
+                    status: "CHO_XAC_NHAN",
+                })),
+            );
         }),
     );
-
-    await act(() => root.render(<GuestMenu tableCode="T01" />));
-    await act(() => button("Chọn").click());
-    await act(() => button("Tăng số lượng Trà đào · Ly").click());
-    await act(() => button("Giảm số lượng Trà đào · Ly").click());
-    // Removing the last portion returns the dish to its unselected state.
-    await act(() => button("Giảm số lượng Trà đào · Ly").click());
-    expect(container.textContent).not.toContain("Giỏ món ·");
-    await act(() => button("Chọn").click());
-    const note = container.querySelector<HTMLInputElement>(
-        'input[aria-label="Ghi chú cho Trà đào · Ly"]',
-    )!;
-    await act(() => {
-        Object.getOwnPropertyDescriptor(
-            HTMLInputElement.prototype,
-            "value",
-        )!.set!.call(note, "Ít đá");
-        note.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(() => button("Gửi đợt gọi món").click());
-    const firstBatch = {
-        lines: [
-            {
-                menuItemId: "i0",
-                variantId: "v0",
-                note: "Ít đá",
-                optionIds: [],
-            },
-        ],
-    };
-    expect(submitted).toEqual([firstBatch]);
-    expect(container.textContent).toContain("Đợt vừa gửi · Chờ xác nhận");
-    expect(container.textContent).not.toContain("Hủy đợt đang chờ");
-    expect(container.textContent).not.toContain("Giỏ món ·");
-    expect(
-        container.querySelector('input[aria-label^="Ghi chú cho"]'),
-    ).toBeNull();
-
+    const mount = async () =>
+        act(() => root.render(<GuestMenu tableCode="T01" />));
+    const click = (label: string) => act(() => button(label).click());
+    await mount();
+    await click("Chọn");
+    await click("Giỏ hàng");
+    await click("Tăng số lượng Trà đào");
+    expect(qty).toBe(2);
+    await click("Giảm số lượng Trà đào");
+    expect(qty).toBe(1);
+    await click("Xác nhận đặt món");
+    expect(requests).toEqual([{ cartRevision: "3" }]);
+    expect(container.textContent).toContain("Lần gọi món 01");
     await act(() => root.unmount());
     root = createRoot(container);
-    await act(() => root.render(<GuestMenu tableCode="T01" />));
-    expect(container.textContent).toContain("Đợt vừa gửi · Chờ xác nhận");
+    await mount();
+    await click("Đơn hàng");
+    expect(container.textContent).toContain("Chờ xác nhận");
     expect(container.textContent).not.toContain("Hủy đợt đang chờ");
-    expect(container.textContent).not.toContain("Giỏ món ·");
-    await act(() => button("Chọn").click());
-    await act(() => button("Gửi đợt gọi món").click());
-    expect(submitted).toEqual([
-        firstBatch,
-        { lines: [{ ...firstBatch.lines[0], note: "" }] },
-    ]);
-    expect(mutations).toEqual([batches, batches]);
-    expect(
-        JSON.parse(sessionStorage.getItem("guest-checkout:grant")!).receipt.id,
-    ).toBe("2");
+    await click("Thực đơn");
+    await click("Chọn");
+    await click("Giỏ hàng");
+    await click("Xác nhận đặt món");
+    expect(requests).toEqual([{ cartRevision: "3" }, { cartRevision: "5" }]);
+    expect(container.textContent).toContain("Lần gọi món 02");
+    expect(sessionStorage.getItem("guest-checkout:grant")).toBeNull();
 });

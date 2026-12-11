@@ -6618,6 +6618,126 @@
         }
       }
     },
+    "/api/public/guest-access/cart": {
+      "get": {
+        "tags": [
+          "Guest orders"
+        ],
+        "operationId": "GuestCartRead",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestCart"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "description": "Shared cart for the active session identified by the verified guest credential.",
+        "parameters": [
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Guest orders"
+        ],
+        "operationId": "GuestCartChange",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestCart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid selection"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale cart revision"
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "description": "Add a line, edit by ID or remove by setting quantity to zero. Requires the last observed cart revision.",
+        "parameters": [
+          {
+            "name": "X-Guest-Client",
+            "in": "header",
+            "required": false,
+            "description": "Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartChange"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/public/guest-access/batches": {
       "get": {
         "tags": [
@@ -7312,6 +7432,187 @@
   },
   "components": {
     "schemas": {
+      "GuestPayment": {
+        "required": [
+          "status",
+          "paid",
+          "due"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "paid": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "due": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "CartItem": {
+        "required": [
+          "id",
+          "menuItemId",
+          "variantId",
+          "optionIds",
+          "note",
+          "quantity",
+          "name",
+          "variant",
+          "options",
+          "unitPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "menuItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "optionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unitPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "GuestCart": {
+        "required": [
+          "revision",
+          "items",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartItem"
+            }
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "CartChange": {
+        "required": [
+          "revision",
+          "id",
+          "menuItemId",
+          "variantId",
+          "optionIds",
+          "note",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "menuItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "optionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "ArchiveRequest": {
         "required": [
           "version"
@@ -9330,6 +9631,10 @@
               "string"
             ],
             "format": "int64"
+          },
+          "soldOut": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -10889,6 +11194,18 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "sessionId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "storeName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -12295,9 +12612,6 @@
         }
       },
       "GuestBatchRequest": {
-        "required": [
-          "lines"
-        ],
         "type": "object",
         "properties": {
           "lines": {
@@ -12308,6 +12622,13 @@
             "items": {
               "$ref": "#/components/schemas/BatchLine"
             }
+          },
+          "cartRevision": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -12315,7 +12636,12 @@
         "required": [
           "id",
           "createdAt",
-          "items"
+          "items",
+          "orderCode",
+          "number",
+          "status",
+          "payment",
+          "total"
         ],
         "type": "object",
         "properties": {
@@ -12331,6 +12657,38 @@
             "items": {
               "$ref": "#/components/schemas/GuestOrderItem"
             }
+          },
+          "orderCode": {
+            "type": "string"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "payment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GuestPayment"
+              }
+            ]
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -12339,7 +12697,12 @@
           "name",
           "variant",
           "status",
-          "quantity"
+          "quantity",
+          "menuItemId",
+          "unitPrice",
+          "note",
+          "options",
+          "total"
         ],
         "type": "object",
         "properties": {
@@ -12359,6 +12722,38 @@
               "string"
             ],
             "format": "int32"
+          },
+          "menuItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
           }
         }
       },

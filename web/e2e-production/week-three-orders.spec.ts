@@ -294,7 +294,7 @@ for (const failure of ["connection lost", "session expired"] as const) {
     });
 }
 
-test("public QR at 360px keeps a private draft and sends no orders", async ({
+test("public QR at 360px is read-only and sends no orders", async ({
     page,
 }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -331,13 +331,12 @@ test("public QR at 360px keeps a private draft and sends no orders", async ({
         "Đã vào phiên · Bàn 4",
     );
     await expect(page).toHaveURL(/\/guest\/T04$/);
-    await page
-        .getByRole("button", { name: "Chọn", exact: true })
-        .first()
-        .click();
     await expect(
-        page.getByRole("button", { name: "Gửi đợt gọi món" }),
+        page.getByRole("button", { name: "Chọn", exact: true }).first(),
     ).toBeDisabled();
+    await expect(
+        page.getByRole("button", { name: "Xác nhận đặt món" }),
+    ).toHaveCount(0);
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(360);

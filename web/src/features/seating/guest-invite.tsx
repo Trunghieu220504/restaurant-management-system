@@ -20,7 +20,7 @@ export function GuestInviteButton({
         if (!invite) return;
         const t = setTimeout(
             () => setInvite(null),
-            Math.max(0, invite.expires - Date.now()),
+            Math.min(600000, Math.max(0, invite.expires - Date.now())),
         );
         return () => clearTimeout(t);
     }, [invite]);

@@ -49,6 +49,8 @@ public static class ModuleRegistration
         services.AddScoped<Restaurant.Modules.Sales.Application.ICancelPendingOrder, CancelPendingOrder>();
         services.AddScoped<IGuestOrderSessions, GuestOrderSessions>();
         services.AddScoped<GuestOrderService>();
+        services.AddScoped<IGuestCartStore, SqlGuestCartStore>();
+        services.AddScoped<GuestCartService>();
         services.AddScoped<Restaurant.Modules.Sales.Contracts.IOrderSettlement, SettledPortions>();
         services.AddFulfillmentModule();
         services.AddScoped<Restaurant.Modules.Fulfillment.Application.IFulfillmentIncidentContext, FulfillmentIncidentContext>();

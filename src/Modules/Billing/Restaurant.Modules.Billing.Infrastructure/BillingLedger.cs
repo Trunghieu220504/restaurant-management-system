@@ -63,7 +63,8 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
             db.Add(payment);
             await db.SaveChangesAsync(ct);
             if (cash) await DocumentAsync(invoice, payment, actor, request.BusinessDayId, ct);
-            await audit.AppendAsync(cash ? "billing.cash.collected" : "billing.transfer.requested", "ThanhToan", payment.Id, actor, request.BusinessDayId, null, ct);
+            await audit.AppendAsync(cash ? "billing.cash.collected" : "billing.transfer.requested", "ThanhToan", payment.Id, actor, request.BusinessDayId,
+                cash ? $"due={bill.Due}->{bill.Due - payment.SoTien}" : null, ct);
             return new(payment.Id);
         }, ct);
     }
@@ -80,7 +81,8 @@ public sealed partial class BillingLedger(BillingDbContext db, IBillingDayGate d
             payment.XacNhanLuc = confirm ? DateTime.UtcNow : null;
             await db.SaveChangesAsync(ct);
             if (confirm) await DocumentAsync(invoice, payment, actor, request.BusinessDayId, ct);
-            await audit.AppendAsync(confirm ? "billing.transfer.confirmed" : "billing.transfer.cancelled", "ThanhToan", payment.Id, actor, request.BusinessDayId, null, ct);
+            await audit.AppendAsync(confirm ? "billing.transfer.confirmed" : "billing.transfer.cancelled", "ThanhToan", payment.Id, actor, request.BusinessDayId,
+                confirm ? $"due={bill.Due}->{bill.Due - payment.SoTien}" : null, ct);
             return new(payment.Id);
         }, ct);
 
