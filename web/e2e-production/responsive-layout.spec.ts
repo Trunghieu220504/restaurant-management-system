@@ -1,4 +1,4 @@
-import { mockPublicMenu } from "./helpers/public-menu";
+import { QrSession } from "./helpers/qr-session";
 import { expect, test } from "@playwright/test";
 import { mockIdentity } from "./helpers/identity";
 
@@ -58,53 +58,36 @@ test("QR menu uses multiple columns on laptop and keeps the cart on resize", asy
     page,
 }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
-    await mockPublicMenu(page);
-    await page.goto("/guest?table=T04");
-    const dishes = page
-        .getByRole("region", { name: "Thực đơn" })
-        .getByRole("article");
+
+    const api = new QrSession();
+    await api.attach(page);
+    await page.goto("/guest/T04#j=first");
+    const dishes = page.getByRole("article");
     await expect(dishes.nth(1)).toBeVisible();
-    const first = await dishes.first().boundingBox();
-    const second = await dishes.nth(1).boundingBox();
+    const first = await dishes.first().boundingBox(),
+        second = await dishes.nth(1).boundingBox();
     expect(second!.x).toBeGreaterThan(first!.x);
     expect(second!.y).toBe(first!.y);
     await page
         .getByRole("button", { name: "Chọn", exact: true })
         .first()
         .click();
-    const submit = page.getByRole("button", { name: "Gửi đợt gọi món" });
-    await expect(submit).toBeInViewport();
     await page.setViewportSize({ width: 320, height: 640 });
     await page.addStyleTag({
         content:
-            ":root { --safe-top: 28px; --safe-left: 12px; --safe-right: 10px; --safe-bottom: 20px; }",
+            ":root { --safe-top:28px;--safe-left:12px;--safe-right:10px;--safe-bottom:20px; }",
     });
-    const header = page.locator(".guest-header");
-    const categories = page.getByRole("navigation", {
-        name: "Danh mục thực đơn",
-    });
-    const checkout = page.getByRole("region", {
-        name: "Giỏ và trạng thái gọi món",
-    });
-    await expect(categories).toBeVisible();
-    const headerBounds = (await header.boundingBox())!;
-    const categoryBounds = (await categories.boundingBox())!;
-    expect(headerBounds.y).toBe(28);
-    expect(categoryBounds.y).toBeGreaterThanOrEqual(headerBounds.y);
-    expect(categoryBounds.y + categoryBounds.height).toBeCloseTo(
-        headerBounds.y + headerBounds.height,
-    );
-    const checkoutBounds = (await checkout.boundingBox())!;
-    expect(checkoutBounds.y + checkoutBounds.height).toBeLessThanOrEqual(620);
-    const mobileFirst = await dishes.first().boundingBox();
-    const mobileSecond = await dishes.nth(1).boundingBox();
-    expect(mobileSecond!.x).toBeGreaterThan(mobileFirst!.x);
-    expect(mobileSecond!.y).toBe(mobileFirst!.y);
+    await expect(page.locator(".qr-categories")).toBeVisible();
+    expect((await page.locator(".qr-head").boundingBox())!.y).toBe(28);
+    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    const submit = page.getByRole("button", { name: "Xác nhận đặt món" });
     await expect(submit).toBeInViewport();
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(320);
+    const nav = await page.locator(".qr-nav").boundingBox();
+    expect(nav!.x).toBe(12);
+    expect(nav!.width).toBe(298);
     await page.setViewportSize({ width: 740, height: 360 });
-    await expect(header).toHaveCSS("position", "static");
-    await expect(checkout).toHaveCSS("position", "static");
+    await expect(submit).toBeInViewport();
 });

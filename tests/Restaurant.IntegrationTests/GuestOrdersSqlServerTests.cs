@@ -228,6 +228,13 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
             manager, Guid.NewGuid(), default)).Error);
         Assert.Null((await provider.GetRequiredService<ICloseOrder>().CloseAsync(order.Id, bill.BusinessDayId, default)).Error);
         await AssertProgress("DA_HOAN_TAT", 1);
+        Assert.Null((await CloseAsync(session)).Error);
+        var nextGuest = await GuestAsync(await OpenAsync("HAI_DEMO_01"));
+        using var oldHistory = await ReadHistoryAsync(client, guest.Token);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldHistory.StatusCode);
+        using var nextHistory = await ReadHistoryAsync(client, nextGuest.Token);
+        Assert.Empty((await nextHistory.Content.ReadFromJsonAsync<GuestOrderBatch[]>())!);
+        Assert.True(await sales.Batches.AsNoTracking().AnyAsync(b => b.Id == batch.Id));
 
         var lookup = "/api/billing/invoice-lookup?code=";
         using var unauthorized = await client.GetAsync(lookup + order.MaDon);
@@ -348,6 +355,117 @@ public sealed class GuestOrdersSqlServerTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Created, sent.StatusCode);
             Assert.Equal(1, count);
         }
+    }
+
+    [SqlServerFact]
+    public async Task Shared_QR_cart_is_authoritative_versioned_and_submitted_once()
+    {
+        var session = await OpenAsync("HAI_DEMO_01");
+        await using var scope = Services.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<IGuestAccess>();
+        var invite = (await access.InviteAsync(session, manager, default, shared: true)).Value!;
+        var exchange = new GuestExchange(invite.TableCode, invite.JoinCode);
+        var a = (await access.ExchangeAsync(exchange, default)).Value!;
+        var b = (await access.ExchangeAsync(exchange, default)).Value!;
+        Assert.NotEqual(a.Token, b.Token);
+        Assert.NotNull((await access.ExchangeAsync(exchange with { JoinCode = invite.JoinCode[2..] }, default)).Error);
+        var other = await GuestAsync(await OpenAsync("HAI_DEMO_02"));
+        using var client = factory!.CreateClient();
+        async Task<HttpResponseMessage> Request(string token, HttpMethod method, string path, object? body = null, Guid? key = null)
+        {
+            using var req = new HttpRequestMessage(method, GuestApi + path);
+            req.Headers.Authorization = new("Guest", token);
+            if (body != null) req.Content = JsonContent.Create(body);
+            if (key.HasValue) req.Headers.Add("Idempotency-Key", key.Value.ToString());
+            return await client.SendAsync(req);
+        }
+        async Task<GuestCart> Read(string token)
+        {
+            using var r = await Request(token, HttpMethod.Get, "/cart");
+            r.EnsureSuccessStatusCode();
+            return (await r.Content.ReadFromJsonAsync<GuestCart>())!;
+        }
+        var empty = await Read(a.Token);
+        Assert.Empty(empty.Items);
+        using var noItems = await Request(a.Token, HttpMethod.Post, "/batches", new { cartRevision = empty.Revision }, Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.BadRequest, noItems.StatusCode);
+        var add = new CartChange(empty.Revision, null, line.MenuItemId, line.VariantId, [], "Ít đá", 2);
+        using var bad = await Request(a.Token, HttpMethod.Put, "/cart", add with { Quantity = -1 });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        using var missingQuantity = await Request(a.Token, HttpMethod.Put, "/cart", new { revision = empty.Revision });
+        Assert.Equal(HttpStatusCode.BadRequest, missingQuantity.StatusCode);
+        var writes = await Task.WhenAll(Request(a.Token, HttpMethod.Put, "/cart", add),
+            Request(b.Token, HttpMethod.Put, "/cart", add));
+        Assert.Single(writes, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Single(writes, r => r.StatusCode == HttpStatusCode.Conflict);
+        foreach (var r in writes) r.Dispose();
+        var draft = await Read(b.Token);
+        var item = Assert.Single(draft.Items);
+        Assert.Equal(2 * item.UnitPrice, draft.Total);
+        Assert.Equal("Ít đá", item.Note);
+        Assert.Empty((await Read(other.Token)).Items);
+        using var forged = await Request(other.Token, HttpMethod.Put, "/cart", new
+        {
+            sessionId = session,
+            tableId = 1,
+            id = item.Id,
+            revision = draft.Revision,
+            quantity = 0
+        });
+        Assert.Equal(HttpStatusCode.Conflict, forged.StatusCode);
+        using var stale = await Request(a.Token, HttpMethod.Post, "/batches", new { cartRevision = empty.Revision }, Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(draft.Revision, (await Read(a.Token)).Revision);
+        var body = new { cartRevision = draft.Revision };
+        var sends = await Task.WhenAll(Request(a.Token, HttpMethod.Post, "/batches", body, draft.Revision),
+            Request(b.Token, HttpMethod.Post, "/batches", body, draft.Revision));
+        Assert.Single(sends, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Single(sends, r => r.StatusCode == HttpStatusCode.Conflict);
+        var winner = sends[0].IsSuccessStatusCode ? a : b;
+        foreach (var r in sends) r.Dispose();
+        var after = await Read(a.Token);
+        Assert.Empty(after.Items);
+        using var next = await Request(b.Token, HttpMethod.Put, "/cart", add with { Revision = after.Revision });
+        next.EnsureSuccessStatusCode();
+        using var replay = await Request(winner.Token, HttpMethod.Post, "/batches", body, draft.Revision);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Single((await Read(a.Token)).Items);
+        using var history = await ReadHistoryAsync(client, b.Token);
+        var batch = Assert.Single((await history.Content.ReadFromJsonAsync<GuestOrderBatch[]>())!);
+        Assert.Equal(draft.Total, batch.Total);
+        Assert.Equal(item.Note, Assert.Single(batch.Items).Note);
+    }
+
+    [SqlServerFact]
+    public async Task Closed_shared_invitation_cannot_access_a_reopened_table()
+    {
+        long previous = await OpenAsync("HAI_DEMO_01");
+        await using var scope = Services.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<IGuestAccess>();
+        var old = (await access.InviteAsync(previous, manager, default, shared: true)).Value!;
+        var code = new GuestExchange(old.TableCode, old.JoinCode);
+        var grant = (await access.ExchangeAsync(code, default)).Value!;
+        using var client = factory!.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Guest", grant.Token);
+        var add = new CartChange(Guid.Empty, null, line.MenuItemId, line.VariantId, [], null, 1);
+        using var saved = await client.PutAsJsonAsync(GuestApi + "/cart", add);
+        saved.EnsureSuccessStatusCode();
+        Assert.Null((await CloseAsync(previous)).Error);
+        long next = await OpenAsync("HAI_DEMO_01");
+        Assert.NotEqual(previous, next);
+        var fresh = (await access.InviteAsync(next, manager, default, shared: true)).Value!;
+        Assert.NotEqual(old.JoinCode, fresh.JoinCode);
+        Assert.Equal("qr.token.revoked", (await access.ExchangeAsync(code, default)).Error);
+        using var blocked = await client.GetAsync(GuestApi + "/cart");
+        Assert.Equal(HttpStatusCode.Unauthorized, blocked.StatusCode);
+        using var update = await client.PutAsJsonAsync(GuestApi + "/cart", add);
+        Assert.Equal(HttpStatusCode.Unauthorized, update.StatusCode);
+        var guest = (await access.ExchangeAsync(new(fresh.TableCode, fresh.JoinCode), default)).Value!;
+        client.DefaultRequestHeaders.Authorization = new("Guest", guest.Token);
+        var cart = await client.GetFromJsonAsync<GuestCart>(GuestApi + "/cart");
+        Assert.Empty(cart!.Items);
+        Assert.Equal(0, cart.Total);
+        Assert.Empty((await client.GetFromJsonAsync<GuestOrderBatch[]>(GuestApi + "/batches"))!);
     }
 
     private async Task<long> OpenAsync(string code)

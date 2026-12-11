@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "preview:guest": "node scripts/preview-guest.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

@@ -12,7 +12,7 @@ const errors: Record<string, string> = {
     "qr.code.used": "Mã tham gia đã được dùng. Hãy xin mã mới từ nhân viên.",
     "qr.token.expired": "Quyền xem phiên đã hết hạn. Hãy quét mã mới.",
     "qr.token.revoked":
-        "Phiên bàn đã đóng hoặc quyền truy cập đã được thu hồi.",
+        "Phiên gọi món đã kết thúc. Mã QR này không còn hiệu lực. Vui lòng liên hệ nhân viên.",
     "qr.token.invalid": "Quyền truy cập không còn hợp lệ. Hãy quét mã mới.",
 };
 
@@ -64,217 +64,169 @@ async function guestRequest(
 
 type Session = {
     grantId: string;
+    sessionId: string;
+    storeName?: string;
     tableName: string;
     expiresAt: string;
     canSubmitOrders: boolean;
 };
-type Access = {
+type Access = Session & {
     client: string;
-    grantId: string;
-    canSubmit: boolean;
     connected: boolean;
+    invalidate: (code?: string) => void;
 };
 
 export function useGuestAccess(tableCode: string) {
     const [message, setMessage] = useState("Thực đơn công khai");
     const [access, setAccess] = useState<Access | null>(null);
     const [pending, setPending] = useState(true);
-    const exchange = useRef<{
-        code: string;
-        promise: Promise<Response>;
-    } | null>(null);
-
+    const generation = useRef(0);
     useEffect(() => {
-        const key = "guest:" + tableCode;
-        const saved = readGuestStorage<{
-            client: string;
-            grantId: string | null;
-        }>(key);
-        const clientKey = "guest-client:" + tableCode;
-        const rememberedClient = browserClient(clientKey);
-        const client = saved?.client ?? rememberedClient ?? createRequestKey();
-        let grantId =
-            saved?.grantId ?? readGuestStorage<string>(key, "browser");
-        let active = true;
-        let revision = 0;
-        let timer: ReturnType<typeof setTimeout>;
-        let expiryTimer: ReturnType<typeof setTimeout>;
-
-        function clearGrant() {
-            clearTimeout(expiryTimer);
-            if (grantId) {
-                writeGuestStorage("guest-cart:" + grantId, null);
-                writeGuestStorage("guest-cart:" + grantId, null, "browser");
-                writeGuestStorage("guest-checkout:" + grantId, null);
-                if (readGuestStorage<string>(key, "browser") === grantId)
-                    writeGuestStorage(key, null, "browser");
-            }
-            grantId = null;
-            writeGuestStorage(key, null);
-            setAccess(null);
-        }
-
-        async function verify(sequence: number, joinError?: string) {
-            try {
-                const result = await guestRequest("session", client);
-                const session: Session = await result.json();
-                if (!active || sequence !== revision) return;
-                const ms = Date.parse(session.expiresAt) - Date.now();
-                if (!session.grantId || !Number.isFinite(ms) || ms <= 0) {
-                    clearGrant();
-                    setMessage(errors["qr.token.expired"]);
-                    return;
-                }
-                if (grantId && grantId !== session.grantId) clearGrant();
-                grantId = session.grantId;
-                writeGuestStorage(key, { client, grantId });
-                writeGuestStorage(key, grantId, "browser");
-                try {
-                    localStorage.setItem(clientKey, client);
-                } catch {
-                    // The current tab can still use its verified session.
-                }
-                setAccess({
-                    client,
-                    grantId,
-                    connected: true,
-                    canSubmit: session.canSubmitOrders === true,
-                });
-                setMessage("Đã vào phiên · " + session.tableName);
-                clearTimeout(expiryTimer);
-                expiryTimer = setTimeout(() => {
-                    revision++;
-                    clearTimeout(timer);
-                    clearGrant();
-                    setMessage(errors["qr.token.expired"]);
-                    setPending(false);
-                }, ms);
-                timer = setTimeout(() => void verify(sequence), 20000);
-            } catch (error) {
-                if (!active || sequence !== revision) return;
-                if (error instanceof GuestAccessError && !error.retry) {
-                    const previouslyJoined = grantId !== null;
-                    clearGrant();
-                    setMessage(
-                        joinError ??
-                            (error.code === "qr.token.missing"
-                                ? previouslyJoined
-                                    ? "Phiên đã hết hạn. Hãy quét mã mới."
-                                    : "Thực đơn công khai"
-                                : error.message),
-                    );
-                } else {
-                    setAccess(
-                        (current) =>
-                            current && { ...current, connected: false },
-                    );
-                    setMessage(
-                        joinError ??
-                            (error instanceof GuestAccessError
-                                ? error.message
-                                : "Mất kết nối. Đang kiểm tra lại phiên…"),
-                    );
-                    timer = setTimeout(
-                        () => void verify(sequence, joinError),
-                        error instanceof GuestAccessError ? error.wait : 5000,
-                    );
-                }
-            } finally {
-                if (active && sequence === revision) setPending(false);
-            }
-        }
-
-        async function readLink(retryCode?: string) {
-            const sequence = ++revision;
+        const tabKey = "guest:" + tableCode;
+        let timer: ReturnType<typeof setTimeout>,
+            expiry: ReturnType<typeof setTimeout>;
+        let controller: AbortController | undefined;
+        function stop() {
+            generation.current++;
+            controller?.abort();
             clearTimeout(timer);
-            const fragment = location.hash;
-            const code =
-                retryCode ?? new URLSearchParams(fragment.slice(1)).get("j");
-            if (!retryCode && code)
+            clearTimeout(expiry);
+        }
+        async function open() {
+            stop();
+            const current = generation.current;
+            const active = () => current === generation.current;
+            const code = new URLSearchParams(location.hash.slice(1)).get("j");
+            setAccess(null);
+            setPending(true);
+            const saved = readGuestStorage<{
+                client: string;
+                grantId?: string;
+            }>(tabKey);
+            if (saved?.grantId) {
+                // Remove only drafts saved by the previous client for this grant.
+                writeGuestStorage(
+                    "guest-cart:" + saved.grantId,
+                    null,
+                    "browser",
+                );
+                writeGuestStorage("guest-cart:" + saved.grantId, null);
+                writeGuestStorage("guest-checkout:" + saved.grantId, null);
+            }
+            if (code) {
                 history.replaceState(
                     history.state,
                     "",
                     location.pathname + location.search,
                 );
-            if (!code) {
-                if (saved || grantId || rememberedClient)
-                    await verify(sequence);
-                else setPending(false);
+                writeGuestStorage(tabKey, null);
+                setMessage("Đang kiểm tra mã tham gia…");
+            }
+            if (!code && !saved?.client) {
+                setPending(false);
                 return;
             }
-            clearTimeout(expiryTimer);
-            setPending(true);
-            setAccess((current) => current && { ...current, connected: false });
-            writeGuestStorage(key, { client, grantId });
-            setMessage("Đang kiểm tra mã tham gia…");
-            let joinError: string | undefined;
-            const previous = exchange.current;
-            const operation =
-                previous?.code === code
-                    ? previous
-                    : {
-                          code,
-                          promise: (
-                              previous?.promise.catch(() => undefined) ??
-                              Promise.resolve()
-                          ).then(() =>
-                              guestRequest("exchange", client, {
-                                  method: "POST",
-                                  headers: {
-                                      "Content-Type": "application/json",
-                                  },
-                                  body: JSON.stringify({
-                                      tableCode,
-                                      joinCode: code,
-                                  }),
-                              }),
-                          ),
-                      };
-            exchange.current = operation;
-            try {
-                await operation.promise;
-            } catch (error) {
-                if (!active || sequence !== revision) return;
-                if (!(error instanceof GuestAccessError) || error.retry) {
-                    exchange.current = null;
+            // A new QR gets a distinct cookie selector. Never fall back to a different
+            // invitation remembered for this table if the exchange fails.
+            const client = code ? createRequestKey() : saved!.client;
+            let joined = !code;
+            const end = (reason: string) => {
+                if (!active()) return;
+                stop();
+                writeGuestStorage(tabKey, null);
+                setAccess(null);
+                setMessage(reason);
+                setPending(false);
+            };
+            async function check() {
+                if (!active()) return;
+                clearTimeout(timer);
+                controller?.abort();
+                const request = new AbortController();
+                controller = request;
+                const timeout = setTimeout(() => request.abort(), 12000);
+                try {
+                    if (!joined) {
+                        await guestRequest("exchange", client, {
+                            method: "POST",
+                            signal: request.signal,
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ tableCode, joinCode: code }),
+                        });
+                        if (!active()) return;
+                        joined = true;
+                        writeGuestStorage(tabKey, { client });
+                    }
+                    const response = await guestRequest("session", client, {
+                        signal: request.signal,
+                    });
+                    const session: Session = await response.json();
+                    if (!active() || controller !== request) return;
+                    const ms = Date.parse(session.expiresAt) - Date.now();
+                    if (!session.grantId || !Number.isFinite(ms) || ms <= 0)
+                        return end(errors["qr.token.expired"]);
+                    if (
+                        !code &&
+                        saved?.grantId &&
+                        saved.grantId !== session.grantId
+                    )
+                        return end(errors["qr.token.revoked"]);
+                    writeGuestStorage(tabKey, {
+                        client,
+                        grantId: session.grantId,
+                    });
+                    setAccess({
+                        ...session,
+                        client,
+                        connected: true,
+                        invalidate: (code) =>
+                            end(
+                                errors[code ?? ""] ??
+                                    errors["qr.token.revoked"],
+                            ),
+                    });
+                    setMessage("Đã vào phiên · " + session.tableName);
+                    clearTimeout(expiry);
+                    expiry = setTimeout(
+                        () => end(errors["qr.token.expired"]),
+                        ms,
+                    );
+                    timer = setTimeout(check, 15000);
+                } catch (error) {
+                    if (!active() || controller !== request) return;
+                    if (error instanceof GuestAccessError && !error.retry)
+                        return end(error.message);
+                    setAccess((prev) => prev && { ...prev, connected: false });
                     setMessage(
                         error instanceof GuestAccessError
                             ? error.message
-                            : "Mất kết nối. Đang thử lại mã tham gia…",
+                            : "Mất kết nối. Đang kiểm tra lại phiên…",
                     );
                     timer = setTimeout(
-                        () => void readLink(code),
-                        error instanceof GuestAccessError ? error.wait : 5000,
+                        check,
+                        error instanceof GuestAccessError ? error.wait : 4000,
                     );
-                    return;
+                } finally {
+                    clearTimeout(timeout);
+                    if (active()) setPending(false);
                 }
-                joinError = error.message;
             }
-            if (!active || sequence !== revision) return;
-            exchange.current = null;
-            await verify(sequence, joinError);
+            await check();
         }
-
-        const changed = () => void readLink();
-        window.addEventListener("hashchange", changed);
+        const initial = generation.current;
         queueMicrotask(() => {
-            if (active) changed();
+            if (initial === generation.current) void open();
         });
+        window.addEventListener("hashchange", open);
+        const resume = (e: PageTransitionEvent) => {
+            if (e.persisted) void open();
+        };
+        window.addEventListener("pageshow", resume);
         return () => {
-            active = false;
-            clearTimeout(timer);
-            clearTimeout(expiryTimer);
-            window.removeEventListener("hashchange", changed);
+            stop();
+            window.removeEventListener("hashchange", open);
+            window.removeEventListener("pageshow", resume);
         };
     }, [tableCode]);
-
     return { access, message, pending };
-}
-
-function browserClient(key: string) {
-    try {
-        return localStorage.getItem(key);
-    } catch {
-        return null;
-    }
 }

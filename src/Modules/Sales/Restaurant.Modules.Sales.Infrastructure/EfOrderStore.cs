@@ -123,7 +123,8 @@ internal sealed class EfOrderStore(SalesDbContext db, IBusinessAudit audit) : IO
                         _ => "sales.batch.cancelled"
                     };
                     await audit.AppendAsync(new("Sales", action, "DotGoiMon", batch.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        created ? batch.NguoiTaoId : batch.NguoiXacNhanId, day, batch.LyDoTuChoi), ct);
+                        created ? batch.NguoiTaoId : batch.NguoiXacNhanId, day, batch.LyDoTuChoi,
+                        ResolveActor: !created || batch.QuyenTruyCapKhachId is null), ct);
                 }
             }
             catch (DbUpdateConcurrencyException ex)
