@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRevealEditor } from "@/lib/use-reveal-editor";
 import { Button } from "@/components/ui/button";
 import {
     ValidatedInput,
@@ -373,8 +374,12 @@ function Editor({
     onSubmit: (data: FormData) => void;
     children: ReactNode;
 }) {
+    const formRef = useRevealEditor();
     return (
         <form
+            ref={formRef}
+            tabIndex={-1}
+            data-inline-editor
             aria-label={title}
             className="grid max-w-2xl gap-4 rounded-lg border bg-card p-4"
             onSubmit={(event: FormEvent<HTMLFormElement>) => {

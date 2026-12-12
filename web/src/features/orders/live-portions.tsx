@@ -1,5 +1,6 @@
 import { ValidatedInput } from "@/components/ui/validated-control";
 import { useState } from "react";
+import { useRevealEditor } from "@/lib/use-reveal-editor";
 import { ClipboardList, PencilLine, X } from "lucide-react";
 import styles from "./orders.module.css";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -25,6 +26,7 @@ export function LivePortions({ orderCode }: { orderCode?: string } = {}) {
         null,
     );
     const [value, setValue] = useState("");
+    const formRef = useRevealEditor();
     const change = useMutation({
         mutationFn: async ({
             row,
@@ -123,6 +125,11 @@ export function LivePortions({ orderCode }: { orderCode?: string } = {}) {
             ))}
             {editor && current && (
                 <form
+                    key={`${editor.row.id}:${editor.cancel}`}
+                    ref={formRef}
+                    tabIndex={-1}
+                    data-inline-editor
+                    aria-label={editor.cancel ? "Hủy phần món" : "Sửa ghi chú"}
                     className={styles.editForm}
                     onSubmit={(e) => {
                         e.preventDefault();

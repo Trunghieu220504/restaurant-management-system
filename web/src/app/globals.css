@@ -75,6 +75,10 @@ aside.app-sidebar {
     top: var(--safe-top);
 }
 
+[data-inline-editor] {
+    scroll-margin-top: calc(5rem + var(--safe-top));
+}
+
 .app-bottom-nav {
     left: var(--safe-left);
     right: var(--safe-right);

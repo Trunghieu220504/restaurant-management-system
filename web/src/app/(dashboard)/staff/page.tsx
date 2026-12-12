@@ -3,6 +3,7 @@ import { ValidatedInput } from "@/components/ui/validated-control";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
+import { useRevealEditor } from "@/lib/use-reveal-editor";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import type { components } from "@/lib/api/generated";
@@ -50,8 +51,12 @@ function AccountForm({
     const lock = useRef(false);
     const [missingRole, setMissingRole] = useState(false);
     const hasRoles = action === "create" || action === "roles";
+    const formRef = useRevealEditor();
     return (
         <form
+            ref={formRef}
+            tabIndex={-1}
+            data-inline-editor
             aria-labelledby="account-editor-title"
             className={`${s.card} ${s.accountEditor}`}
             onSubmit={async (e) => {

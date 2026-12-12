@@ -351,6 +351,28 @@ test("manager creates stock catalog entries, edits and posts one draft, and canc
     await expect(
         page.getByRole("rowheader", { name: "RICE Gạo UAT" }),
     ).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 750 });
+    await page.getByRole("button", { name: "Sửa nguyên liệu Gạo UAT" }).click();
+    const ingredientEditor = page.getByRole("form", {
+        name: "Sửa nguyên liệu Gạo UAT",
+    });
+    await expect(ingredientEditor).toBeFocused();
+    await expect(ingredientEditor.getByRole("heading")).toBeInViewport();
+    await ingredientEditor
+        .getByRole("button", { name: "Hủy chỉnh sửa" })
+        .click();
+    await page
+        .getByRole("button", { name: "Nhà cung cấp", exact: true })
+        .click();
+    await page
+        .getByRole("button", { name: "Sửa nhà cung cấp Nguồn hàng UAT" })
+        .click();
+    const supplierEditor = page.getByRole("form", {
+        name: "Sửa nhà cung cấp Nguồn hàng UAT",
+    });
+    await expect(supplierEditor).toBeFocused();
+    await expect(supplierEditor.getByRole("heading")).toBeInViewport();
+    await supplierEditor.getByRole("button", { name: "Hủy chỉnh sửa" }).click();
     await page.getByRole("button", { name: "Phiếu nhập", exact: true }).click();
     async function makeDraft(source: string) {
         await page.getByRole("button", { name: "Lập phiếu nhập" }).click();
@@ -370,6 +392,9 @@ test("manager creates stock catalog entries, edits and posts one draft, and canc
     await page.getByRole("button", { name: "Phiếu #1 · Nháp" }).click();
     await expect(page.getByText("Chi từ két · 200.000 VND")).toBeVisible();
     await page.getByRole("button", { name: "Sửa phiếu nháp" }).click();
+    const purchaseEditor = page.getByRole("form", { name: "Sửa phiếu nháp" });
+    await expect(purchaseEditor).toBeFocused();
+    await expect(purchaseEditor.getByText("Sửa phiếu nháp")).toBeInViewport();
     await page
         .getByRole("spinbutton", { name: "Số lượng", exact: true })
         .fill("8.5");

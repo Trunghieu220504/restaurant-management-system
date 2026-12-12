@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useRevealEditor } from "@/lib/use-reveal-editor";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -338,8 +339,13 @@ function PurchaseEditor({
         );
     }
     const activeIngredients = catalog.ingredients.filter((row) => !row.luuTru);
+    const formRef = useRevealEditor();
     return (
         <form
+            ref={formRef}
+            tabIndex={-1}
+            data-inline-editor
+            aria-label={draft ? "Sửa phiếu nháp" : "Lập phiếu nhập"}
             className="grid min-w-0 gap-3 rounded-md border bg-card p-4"
             onSubmit={(event) => {
                 event.preventDefault();

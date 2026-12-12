@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, Download, Pencil, Printer, Save, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { useRevealEditor } from "@/lib/use-reveal-editor";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
@@ -73,6 +74,7 @@ export function InvoiceScreen({ orderId }: { orderId: number }) {
         refetchInterval: 5000,
     });
     const [edit, setEdit] = useState<Edit | null>(null);
+    const discountFormRef = useRevealEditor();
     const [voidOpen, setVoidOpen] = useState(false);
     const [voidReason, setVoidReason] = useState("");
     const [busy, setBusy] = useState(false);
@@ -176,6 +178,10 @@ export function InvoiceScreen({ orderId }: { orderId: number }) {
                     )}
                     {edit && (
                         <form
+                            ref={discountFormRef}
+                            tabIndex={-1}
+                            data-inline-editor
+                            aria-label="Giảm giá hóa đơn"
                             id="invoice-discount"
                             className="grid gap-3 rounded-lg border bg-card p-4"
                             onSubmit={(event) => {
