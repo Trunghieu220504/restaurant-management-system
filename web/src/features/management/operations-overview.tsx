@@ -123,83 +123,117 @@ function ManagerOverview() {
                     Ngày bán
                 </Link>
             </header>
-            <CurrentDayKpis />
-            <ReadState {...day} />
-            {day.data === null && (
-                <div className="day-empty">
-                    <CalendarDays aria-hidden="true" size={32} />
-                    <h2 className="text-xl font-semibold">
-                        Sẵn sàng cho ngày bán mới
-                    </h2>
-                    <p className="text-muted-foreground">
-                        Mở ngày bán để bắt đầu nhận đơn và theo dõi vận hành.
-                    </p>
-                    <p className="text-sm">
-                        Chưa có ngày bán đang mở.{" "}
-                        <Link
-                            className="text-primary underline"
-                            href="/sales-day"
-                        >
-                            Mở ngày bán
-                        </Link>
-                    </p>
+            <div className="overview-layout">
+                <div className="overview-main">
+                    <CurrentDayKpis />
+                    <ReadState {...day} />
+                    {day.data === null && (
+                        <div className="day-empty">
+                            <CalendarDays aria-hidden="true" size={32} />
+                            <h2 className="text-xl font-semibold">
+                                Sẵn sàng cho ngày bán mới
+                            </h2>
+                            <p className="text-muted-foreground">
+                                Mở ngày bán để bắt đầu nhận đơn và theo dõi vận
+                                hành.
+                            </p>
+                            <p className="text-sm">
+                                Chưa có ngày bán đang mở.{" "}
+                                <Link
+                                    className="text-primary underline"
+                                    href="/sales-day"
+                                >
+                                    Mở ngày bán
+                                </Link>
+                            </p>
+                        </div>
+                    )}
+                    {can("sales.orders.manage") && <OpenOrdersSummary />}
                 </div>
-            )}
-            {day.data && (
-                <>
-                    <p className="text-sm text-muted-foreground">
-                        Ngày nghiệp vụ{" "}
-                        <strong className="text-foreground">
-                            {displayDate(day.data.businessDate)}
-                        </strong>
-                        {day.data.businessDate !== localBusinessDate() && (
-                            <span className="ml-3 text-warning">
-                                Khác ngày lịch hiện tại
-                            </span>
-                        )}
-                    </p>
-                    <DayWork
-                        key={day.data.id + day.data.status}
-                        day={day.data}
-                    />
-                </>
-            )}
-            {can("sales.orders.manage") && <OpenOrdersSummary />}
-            <section className="quick-actions">
-                <h2 className="text-sm font-semibold">Truy cập nhanh</h2>
-                <div className="quick-action-grid">
-                    {[
-                        {
-                            href: "/menu",
-                            label: "Thực đơn",
-                            icon: UtensilsCrossed,
-                        },
-                        {
-                            href: "/reports",
-                            label: "Báo cáo kinh doanh",
-                            icon: BarChart2,
-                        },
-                        {
-                            href: "/staff",
-                            label: "Tài khoản nhân viên",
-                            icon: Users,
-                        },
-                        { href: "/inventory", label: "Kho", icon: Package },
-                    ]
-                        .filter(({ href }) => canAccess(href, can))
-                        .map(({ href, label, icon: Icon }) => (
-                            <Link
-                                key={href}
-                                href={href}
-                                className="quick-action"
+                <div className="overview-side">
+                    {day.data && (
+                        <>
+                            <section
+                                className="overview-day"
+                                aria-label="Trạng thái ngày bán"
                             >
-                                <Icon size={23} aria-hidden="true" />
-                                {label}
-                                <ArrowRight aria-hidden="true" size={14} />
-                            </Link>
-                        ))}
+                                <CalendarDays aria-hidden="true" size={22} />
+                                <h2 className="font-semibold">
+                                    {day.data.status === "CHO_CHOT"
+                                        ? "Đang chờ chốt"
+                                        : "Đang bán"}
+                                </h2>
+                                <p className="text-sm">
+                                    Ngày nghiệp vụ{" "}
+                                    <strong>
+                                        {displayDate(day.data.businessDate)}
+                                    </strong>
+                                    {day.data.businessDate !==
+                                        localBusinessDate() && (
+                                        <span className="block">
+                                            Khác ngày lịch hiện tại
+                                        </span>
+                                    )}
+                                </p>
+                                <Link
+                                    href="/sales-day"
+                                    className="min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold"
+                                >
+                                    Xem ngày bán
+                                </Link>
+                            </section>
+                            <DayWork
+                                key={day.data.id + day.data.status}
+                                day={day.data}
+                            />
+                        </>
+                    )}
+                    <section className="quick-actions">
+                        <h2 className="text-sm font-semibold">
+                            Truy cập nhanh
+                        </h2>
+                        <div className="quick-action-grid">
+                            {[
+                                {
+                                    href: "/menu",
+                                    label: "Thực đơn",
+                                    icon: UtensilsCrossed,
+                                },
+                                {
+                                    href: "/reports",
+                                    label: "Báo cáo kinh doanh",
+                                    icon: BarChart2,
+                                },
+                                {
+                                    href: "/staff",
+                                    label: "Tài khoản nhân viên",
+                                    icon: Users,
+                                },
+                                {
+                                    href: "/inventory",
+                                    label: "Kho",
+                                    icon: Package,
+                                },
+                            ]
+                                .filter(({ href }) => canAccess(href, can))
+                                .map(({ href, label, icon: Icon }) => (
+                                    <Link
+                                        key={href}
+                                        href={href}
+                                        className="quick-action"
+                                    >
+                                        <Icon size={23} aria-hidden="true" />
+                                        {label}
+                                        <ArrowRight
+                                            aria-hidden="true"
+                                            size={14}
+                                        />
+                                    </Link>
+                                ))}
+                        </div>
+                    </section>
                 </div>
-            </section>
+            </div>
         </div>
     );
 }

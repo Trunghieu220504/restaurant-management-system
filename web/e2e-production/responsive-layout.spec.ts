@@ -34,6 +34,19 @@ test("dashboard switches navigation when the window resizes", async ({
         expect(main!.x).toBeGreaterThanOrEqual(nav!.x + nav!.width);
     }
 
+    const expand = page.getByRole("button", { name: "Mở rộng điều hướng" });
+    const collapse = page.getByRole("button", { name: "Thu gọn điều hướng" });
+    const moreLabel = sidebar
+        .getByRole("link", { name: "Thêm", exact: true })
+        .locator("span");
+    await expect(moreLabel).toBeHidden();
+    await expand.press("Enter");
+    await expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await expect(moreLabel).toBeVisible();
+    await collapse.press("Enter");
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expect(moreLabel).toBeHidden();
+
     await page.setViewportSize({ width: 320, height: 640 });
     await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
         "content",

@@ -13,6 +13,8 @@ import {
     LogOut,
     Menu,
     MoreHorizontal,
+    PanelLeftClose,
+    PanelLeftOpen,
     Package,
     ReceiptText,
     UsersRound,
@@ -46,6 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const menuButton = useRef<HTMLButtonElement>(null);
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [expanded, setExpanded] = useState(false);
     const [day, setDay] = useState<{
         status: string;
         businessDate: string;
@@ -132,6 +135,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <Link
                         key={href}
                         href={href}
+                        aria-label={label}
+                        title={label}
                         aria-current={active ? "page" : undefined}
                         onClick={mobile ? closeMenu : undefined}
                         className={cn(
@@ -151,39 +156,45 @@ export function AppShell({ children }: { children: ReactNode }) {
     const brand = (
         <Link
             href="/"
-            className="flex min-h-16 items-center gap-2 border-b px-5 text-sm font-semibold"
+            className="sidebar-brand flex min-h-16 items-center gap-2 border-b px-4 text-sm font-semibold"
+            aria-label="Restaurant OS"
         >
             <RestaurantLogo />
-            Restaurant OS
+            <span>Restaurant OS</span>
         </Link>
     );
     const account = (
-        <div className="mt-auto space-y-2 border-t p-3">
+        <div className="sidebar-account mt-auto space-y-2 border-t p-3">
             <Link
                 href="/profile"
-                className="block truncate px-3 py-2 text-sm font-semibold"
+                className="sidebar-user block truncate px-3 py-2 text-sm font-semibold"
             >
                 {user?.userName ?? "Tài khoản"}
             </Link>
             <Button
                 variant="ghost"
                 className="w-full justify-start"
+                aria-label="Đăng xuất"
+                title="Đăng xuất"
                 onClick={() => void logout()}
             >
                 <LogOut aria-hidden="true" size={16} />
-                Đăng xuất
+                <span>Đăng xuất</span>
             </Button>
         </div>
     );
     return (
-        <div className="min-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] pb-20 md:grid app-shell md:grid-cols-[14rem_minmax(0,1fr)] md:pb-0">
+        <div
+            className="app-shell min-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] pb-20 md:grid md:pb-0"
+            data-nav-expanded={expanded}
+        >
             <a
                 href="#staff-content"
                 className="sr-only focus:not-sr-only focus:fixed focus:left-[calc(.5rem+var(--safe-left))] focus:top-[calc(.5rem+var(--safe-top))] focus:z-[60] focus:bg-card focus:p-3"
             >
                 Đến nội dung chính
             </a>
-            <aside className="app-sidebar sticky top-0 hidden h-dvh flex-col border-r bg-card md:flex">
+            <aside className="app-sidebar sticky hidden flex-col md:flex">
                 {brand}
                 {nav()}
                 {account}
@@ -245,46 +256,71 @@ export function AppShell({ children }: { children: ReactNode }) {
             </dialog>
             <div className="min-w-0">
                 <header className="app-header sticky z-20 flex min-h-16 items-center justify-between gap-3 border-b bg-card px-3 sm:px-6">
-                    <Button
-                        ref={menuButton}
-                        variant="ghost"
-                        size="icon"
-                        className="shrink-0 md:hidden"
-                        aria-label="Mở menu"
-                        title="Mở menu"
-                        aria-controls="staff-sidebar"
-                        aria-expanded={sidebarOpen}
-                        onClick={() => {
-                            dialog.current?.showModal();
-                            setSidebarOpen(true);
-                        }}
-                    >
-                        <Menu aria-hidden="true" size={20} />
-                    </Button>
-                    <Link
-                        href="/sales-day"
-                        className="min-w-0 text-xs text-muted-foreground"
-                    >
-                        {day?.businessDate ? (
-                            <>
-                                <span className="hidden sm:inline">
-                                    Ngày bán{" "}
+                    <div className="flex min-w-0 items-center gap-2">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="hidden shrink-0 md:inline-flex"
+                            aria-label={
+                                expanded
+                                    ? "Thu gọn điều hướng"
+                                    : "Mở rộng điều hướng"
+                            }
+                            title={
+                                expanded
+                                    ? "Thu gọn điều hướng"
+                                    : "Mở rộng điều hướng"
+                            }
+                            aria-expanded={expanded}
+                            onClick={() => setExpanded((value) => !value)}
+                        >
+                            {expanded ? (
+                                <PanelLeftClose aria-hidden="true" />
+                            ) : (
+                                <PanelLeftOpen aria-hidden="true" />
+                            )}
+                        </Button>
+                        <Button
+                            ref={menuButton}
+                            variant="ghost"
+                            size="icon"
+                            className="shrink-0 md:hidden"
+                            aria-label="Mở menu"
+                            title="Mở menu"
+                            aria-controls="staff-sidebar"
+                            aria-expanded={sidebarOpen}
+                            onClick={() => {
+                                dialog.current?.showModal();
+                                setSidebarOpen(true);
+                            }}
+                        >
+                            <Menu aria-hidden="true" size={20} />
+                        </Button>
+                        <Link
+                            href="/sales-day"
+                            className="min-w-0 text-xs text-muted-foreground"
+                        >
+                            {day?.businessDate ? (
+                                <>
+                                    <span className="hidden sm:inline">
+                                        Ngày bán{" "}
+                                    </span>
+                                    {displayDate(day.businessDate)}
+                                </>
+                            ) : (
+                                "Chưa mở ngày bán"
+                            )}
+                            {day?.status && (
+                                <span className="ml-2 inline-block rounded bg-success-bg px-2 py-1 font-semibold text-success">
+                                    {day.status === "DANG_BAN"
+                                        ? "Đang bán"
+                                        : day.status === "CHO_CHOT"
+                                          ? "Chờ chốt"
+                                          : "Đã chốt"}
                                 </span>
-                                {displayDate(day.businessDate)}
-                            </>
-                        ) : (
-                            "Chưa mở ngày bán"
-                        )}
-                        {day?.status && (
-                            <span className="ml-2 inline-block rounded bg-success-bg px-2 py-1 font-semibold text-success">
-                                {day.status === "DANG_BAN"
-                                    ? "Đang bán"
-                                    : day.status === "CHO_CHOT"
-                                      ? "Chờ chốt"
-                                      : "Đã chốt"}
-                            </span>
-                        )}
-                    </Link>
+                            )}
+                        </Link>
+                    </div>
                     <Link
                         href="/profile"
                         className="account-link min-w-0 max-w-[45%] text-sm font-semibold"
