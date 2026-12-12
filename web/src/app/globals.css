@@ -495,10 +495,27 @@ button:disabled {
     border-radius: 12px;
 }
 .login-page {
+    --login-gold: var(--restaurant-gold);
+    --border: #dce5e6;
+    --background: #f3f6f7;
+    --foreground: #172f30;
+    --primary: #115e59;
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     min-height: 100dvh;
-    background: var(--background);
+    background: #123833
+        linear-gradient(90deg, #0a211dcc 0%, #0c292552 38%, #123833 70%);
+    background-image:
+        linear-gradient(90deg, #0a211dcc 0%, #0c292552 38%, #123833 70%),
+        linear-gradient(0deg, #123833 0%, transparent 52%),
+        url("/images/login-table.webp");
+    background-size: cover;
+    background-position:
+        center,
+        center,
+        left center;
+    color: #fff8ed;
 }
 .login-brand {
     display: flex;
@@ -507,25 +524,19 @@ button:disabled {
     align-items: flex-start;
     padding: clamp(32px, 7vw, 120px);
     gap: 16px;
-    background: var(--sidebar);
-    background-image:
-        linear-gradient(0deg, #153f32 8%, #153f3233 76%),
-        url("/images/login-table.webp");
-    background-size: cover;
-    background-position: center;
-    color: var(--sidebar-foreground);
 }
 .login-brand > svg {
     padding: 12px;
     box-sizing: content-box;
-    color: var(--restaurant-gold);
-    background: var(--sidebar);
+    color: var(--login-gold);
+    background: #123833;
     border: 1px solid #e5b37080;
     border-radius: 50%;
 }
 .login-brand h2 {
-    font-weight: 700;
-    font-size: 42px;
+    font-family: Georgia, serif;
+    font-weight: 400;
+    font-size: 56px;
     line-height: 1.08;
 }
 .login-brand p {
@@ -538,30 +549,32 @@ button:disabled {
     max-width: 480px;
     padding: 36px;
 }
-.login-form .restaurant-logo {
-    color: var(--primary);
+.login-form .text-muted-foreground {
+    color: #d6e3da;
+}
+.login-form .text-primary {
+    color: var(--login-gold);
 }
 .login-form input {
     min-height: 44px;
-    background: var(--surface-raised);
-    border-color: var(--control-border);
-    color: var(--foreground);
+    background: #f9f4ea;
+    color: #172f30;
 }
 .login-form input[aria-invalid="true"] {
-    border-color: var(--color-danger);
+    border-color: #ffc0af;
 }
 .login-form [role="alert"] {
-    color: var(--color-danger);
+    color: #ffc0af;
 }
 .login-form .login-submit {
-    background: var(--primary);
-    color: var(--primary-foreground);
+    background: var(--login-gold);
+    color: #272016;
 }
 .login-form .login-submit:hover {
-    background: var(--sidebar);
+    background: #f0c58c;
 }
 .login-form :focus-visible {
-    outline: 2px solid var(--focus);
+    outline: 2px solid #fff2d8;
     outline-offset: 3px;
 }
 .login-form .login-password-toggle {
@@ -600,9 +613,19 @@ button:disabled {
     .login-page {
         grid-template-columns: 1fr;
         grid-template-rows: auto 1fr;
+        background-image:
+            linear-gradient(180deg, #0a211d85 0%, #123833 260px),
+            url("/images/login-table.webp");
+        background-size:
+            100% 100%,
+            auto 310px;
+        background-position:
+            center,
+            center top;
+        background-repeat: no-repeat;
     }
     .login-brand {
-        min-height: 180px;
+        min-height: 210px;
         align-items: center;
         justify-content: center;
         padding: 24px 16px 12px;
@@ -622,7 +645,7 @@ button:disabled {
     }
     .login-form {
         align-self: start;
-        padding: 24px;
+        padding: 12px 24px 24px;
     }
     .login-form-brand {
         display: none;
