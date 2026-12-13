@@ -262,8 +262,11 @@
 .freeDot {
     background: #29824c;
 }
+.unusedDot {
+    background: #7d8580;
+}
 .occupiedDot {
-    background: #bb665f;
+    background: var(--workspace-blue);
 }
 .tableGrid {
     display: grid;
@@ -299,14 +302,19 @@
     margin-top: 3px;
 }
 .free {
-    background: #e9f5ed;
-    color: #23643e;
-    border-color: #cce6d4;
+    background: var(--workspace-accent-soft);
+    color: var(--workspace-accent);
+    border-color: var(--border);
+}
+.unused {
+    background: var(--muted);
+    color: var(--muted-foreground);
+    border-color: var(--border);
 }
 .occupied {
-    background: #fbefed;
-    color: #903e37;
-    border-color: #efd9d5;
+    background: color-mix(in srgb, var(--workspace-blue) 12%, var(--card));
+    color: var(--workspace-blue);
+    border-color: color-mix(in srgb, var(--workspace-blue) 30%, var(--border));
 }
 .tableCount {
     margin-top: 15px;

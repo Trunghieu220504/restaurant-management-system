@@ -16,11 +16,17 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import { Button } from "@/components/ui/button";
 import { AnimatedValue } from "@/components/workspace-motion";
-import { LiveQueryScope } from "@/lib/realtime/live-query";
+import { LiveQueryScope, liveInterval } from "@/lib/realtime/live-query";
 import { readOperation } from "@/features/operations/operation-request";
 import { localBusinessDate, type BusinessDay } from "@/features/sales-day/api";
 import { displayDate } from "@/lib/vietnam-date";
 import type { components } from "@/lib/api/generated";
+import {
+    readTableStatus,
+    tableLink,
+    tableStatusLabels,
+    type TableStatus,
+} from "@/features/seating/seating";
 import {
     currency,
     revenueScale,
@@ -85,10 +91,20 @@ function OverviewContent({ day, reloadDay, children }: Props) {
     });
     const board = useQuery({
         ...queryOptions,
+        refetchInterval: liveInterval,
         queryKey: ["overview", "tables", user?.id],
         enabled: canSeat,
-        queryFn: ({ signal }) =>
-            readOperation<Board>("/api/seating/board", signal),
+        queryFn: async ({ signal }) => {
+            const areas = await readOperation<Board>(
+                "/api/seating/board",
+                signal,
+            );
+            for (const area of areas) {
+                for (const table of area.tables)
+                    readTableStatus(table.status, table.session);
+            }
+            return areas;
+        },
     });
     const orders = useQuery({
         ...queryOptions,
@@ -107,8 +123,16 @@ function OverviewContent({ day, reloadDay, children }: Props) {
     const tables =
         !canSeat || board.isError
             ? undefined
-            : board.data?.flatMap((area) => area.tables);
-    const occupied = tables?.filter((table) => table.session !== null).length;
+            : board.data?.flatMap((area) =>
+                  area.tables.map((table) => ({
+                      ...table,
+                      areaName: area.name,
+                      state: readTableStatus(table.status, table.session),
+                  })),
+              );
+    const counts = { unused: 0, free: 0, occupied: 0 };
+    for (const table of tables ?? []) counts[table.state]++;
+    const occupied = counts.occupied;
     const occupancy = tables?.length
         ? Math.round((occupied! / tables.length) * 100)
         : 0;
@@ -117,9 +141,9 @@ function OverviewContent({ day, reloadDay, children }: Props) {
         !canReport || history.isError ? [] : (history.data?.days ?? []),
         current,
     );
-    const fetching = [live, history, board, orders].some(
-        (query) => query.isFetching,
-    );
+    const fetching =
+        (canSeat && board.isPending) ||
+        [live, history, orders].some((query) => query.isFetching);
     function refresh() {
         reloadDay();
         if (canReport) {
@@ -219,7 +243,7 @@ function OverviewContent({ day, reloadDay, children }: Props) {
                     icon={ShoppingBag}
                 />
                 <Metric
-                    label="Bàn đang phục vụ"
+                    label="Bàn đang sử dụng"
                     value={tables ? `${occupied}/${tables.length}` : "—"}
                     note={
                         !canSeat
@@ -291,54 +315,53 @@ function OverviewContent({ day, reloadDay, children }: Props) {
                                         } as CSSProperties
                                     }
                                     role="img"
-                                    aria-label={`${occupied} trên ${tables.length} bàn đang phục vụ, ${occupancy}%`}
+                                    aria-label={`${occupied} trên ${tables.length} bàn đang sử dụng, ${occupancy}%`}
                                 >
                                     <strong aria-hidden="true">
                                         {occupancy}%
                                     </strong>
                                 </div>
                                 <div>
-                                    <strong>{occupied} bàn đang phục vụ</strong>
+                                    <strong>{occupied} bàn đang sử dụng</strong>
                                     <p>
-                                        {tables.length - (occupied ?? 0)} bàn
-                                        trống
+                                        {counts.free} đang trống ·{" "}
+                                        {counts.unused} chưa sử dụng
                                     </p>
                                 </div>
                             </div>
                             <div className={s.legend}>
-                                <span>
-                                    <i className={s.freeDot} />
-                                    Trống
-                                </span>
-                                <span>
-                                    <i className={s.occupiedDot} />
-                                    Có khách
-                                </span>
+                                {(Object.keys(counts) as TableStatus[]).map(
+                                    (state) => (
+                                        <span key={state}>
+                                            <i className={s[`${state}Dot`]} />
+                                            {tableStatusLabels[state]}
+                                        </span>
+                                    ),
+                                )}
                             </div>
                             <div className={s.tableGrid}>
                                 {tables.slice(0, 12).map((table) => (
                                     <Link
                                         key={String(table.id)}
-                                        href="/tables"
-                                        className={`${s.table} ${table.session ? s.occupied : s.free}`}
-                                        aria-label={`${table.name}, ${table.session ? "có khách" : "trống"}`}
+                                        href={tableLink(table.id)}
+                                        className={`${s.table} ${s[table.state]}`}
+                                        aria-label={`${table.name}, ${table.areaName}, ${tableStatusLabels[table.state]}`}
                                     >
                                         <Armchair
                                             aria-hidden="true"
                                             size={21}
                                         />
                                         <strong>{table.name}</strong>
+                                        <span>{table.areaName}</span>
                                         <span>
-                                            {table.session
-                                                ? "Có khách"
-                                                : "Trống"}
+                                            {tableStatusLabels[table.state]}
                                         </span>
                                     </Link>
                                 ))}
                             </div>
                             <p className={s.tableCount}>
-                                {occupied} bàn đang phục vụ ·{" "}
-                                {tables.length - occupied!} bàn trống
+                                {counts.unused} chưa sử dụng · {counts.free}{" "}
+                                đang trống · {occupied} đang sử dụng
                             </p>
                         </>
                     ) : (

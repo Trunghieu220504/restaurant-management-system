@@ -40,6 +40,7 @@ public static class ModuleRegistration
 
         services.AddIdentityModule();
         services.AddScoped<ISessionClosureGuard, SessionOrderGuard>();
+        services.AddScoped<ISessionActivityLookup, SessionActivityLookup>();
         services.AddSeatingModule();
         services.AddCatalogModule();
         services.AddSalesModule();

@@ -201,6 +201,7 @@ async function readFixtures(page: Page) {
                         id,
                         code: `T${id}`,
                         name: `Bàn ${id}`,
+                        status: "DANG_DUNG",
                         session: {
                             id: id * 10,
                             openedAt: "2026-12-04T00:00:00Z",

@@ -192,7 +192,9 @@ export function SeatingEditor({
                                     defaultValue=""
                                     required
                                 >
-                                    <option value="">Chọn bàn trống</option>
+                                    <option value="">
+                                        Chọn bàn chưa sử dụng
+                                    </option>
                                     {freeTables.map((table) => (
                                         <option key={table.id} value={table.id}>
                                             {table.name} ({table.code}) ·{" "}
@@ -232,6 +234,7 @@ export function SeatingEditor({
                     <Button
                         type="button"
                         variant="outline"
+                        onPointerDown={(event) => event.preventDefault()}
                         onClick={onClose}
                         disabled={pending}
                         ref={

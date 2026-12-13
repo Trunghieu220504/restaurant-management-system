@@ -7,7 +7,7 @@ using Restaurant.Shared.Contracts;
 
 namespace Restaurant.Modules.Seating.Infrastructure;
 
-public sealed class SeatingCatalog(SeatingDbContext db, IBusinessAudit audit) : ISeatingCatalog
+public sealed class SeatingCatalog(SeatingDbContext db, IBusinessAudit audit, ISessionActivityLookup activity) : ISeatingCatalog
 {
     private static AreaDto Map(KhuVuc a) => new(a.Id, a.Ma, a.Ten, a.HoatDong, SeatingRules.EncodeVersion(a.Version));
 
@@ -188,10 +188,15 @@ public sealed class SeatingCatalog(SeatingDbContext db, IBusinessAudit audit) : 
                 SessionId = (long?)s.Id,
                 OpenedAt = (DateTime?)s.MoLuc
             }).ToListAsync(ct);
+        var sessionIds = rows.Where(x => x.SessionId.HasValue).Select(x => x.SessionId!.Value).ToArray();
+        var confirmed = sessionIds.Length == 0
+            ? new HashSet<long>()
+            : await activity.ConfirmedSessionIdsAsync(sessionIds, ct);
         return rows.GroupBy(x => new { x.AreaId, x.AreaCode, x.AreaName })
             .Select(g => new BoardAreaDto(g.Key.AreaId, g.Key.AreaCode, g.Key.AreaName,
                 g.Select(x => new BoardTableDto(x.TableId, x.TableCode, x.TableName,
-                    x.SessionId is null ? BoardStatuses.Free : BoardStatuses.InUse,
+                    x.SessionId is null ? BoardStatuses.Unused :
+                        confirmed.Contains(x.SessionId.Value) ? BoardStatuses.InUse : BoardStatuses.Free,
                     x.SessionId is null ? null : new BoardSessionDto(x.SessionId.Value, SeatingRules.Utc(x.OpenedAt!.Value)))).ToList()))
             .ToList();
     }

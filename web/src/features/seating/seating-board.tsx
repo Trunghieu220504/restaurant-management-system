@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useSeatingBoard, useSeatingChange } from "./queries";
 import { LayoutGrid, Plus, RefreshCw, Armchair } from "lucide-react";
@@ -16,12 +16,16 @@ import { ServingPreview } from "./serving-preview";
 import {
     describeSeatingFailure,
     SeatingFailure,
+    tableStatus,
+    tableStatusLabels,
+    tableElementId,
+    type TableStatus,
     type SeatingChange,
     type SeatingGateway,
     type SeatingTable,
 } from "./seating";
 
-type TableFilter = "all" | "free" | "occupied";
+type TableFilter = "all" | TableStatus;
 const vietnamTime = new Intl.DateTimeFormat("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
     hour: "2-digit",
@@ -35,6 +39,7 @@ function TableCard({
     disabled,
     hasFreeTable,
     guestInvites,
+    selected,
     onEdit,
 }: {
     table: SeatingTable;
@@ -43,15 +48,20 @@ function TableCard({
     disabled: boolean;
     hasFreeTable: boolean;
     guestInvites?: boolean;
+    selected: boolean;
     onEdit: (action: SeatingEditorAction) => void;
 }) {
     const session = table.session;
+    const status = tableStatus(table);
     const { can } = usePermissions();
     return (
         <article
+            id={tableElementId(table.id)}
+            tabIndex={-1}
             aria-label={table.name}
             className={cn("floor-table", session ? "border-primary/40" : "")}
-            data-occupied={Boolean(session)}
+            data-table-status={canManageSessions ? status : undefined}
+            data-selected={selected}
         >
             <div className="table-symbol" aria-hidden="true">
                 <Armchair size={34} />
@@ -63,18 +73,9 @@ function TableCard({
                         {table.code}
                     </p>
                 </div>
-                <span
-                    className={cn(
-                        "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium",
-                        session
-                            ? "bg-emerald-100 text-emerald-900"
-                            : "text-muted-foreground",
-                    )}
-                >
+                <span className="table-state rounded-full px-2.5 py-1 text-xs font-medium">
                     {canManageSessions
-                        ? session
-                            ? "Đang dùng"
-                            : "Trống"
+                        ? tableStatusLabels[status]
                         : "Chưa có thông tin phiên"}
                 </span>
             </div>
@@ -105,11 +106,11 @@ function TableCard({
                                     name={table.name}
                                 />
                             )}
-                            <details className="relative">
+                            <details className="table-session-actions">
                                 <summary className="flex min-h-11 cursor-pointer items-center rounded-md border px-3 text-sm">
                                     Thao tác phiên
                                 </summary>
-                                <div className="absolute right-0 z-10 grid w-52 gap-2 rounded-md border bg-card p-3 shadow-md">
+                                <div className="grid gap-2 rounded-md border bg-card p-3 shadow-md">
                                     <Button
                                         size="sm"
                                         variant="outline"
@@ -134,7 +135,7 @@ function TableCard({
                                                 title: `Đóng phiên ${table.name}`,
                                                 label: "Đóng phiên",
                                                 description:
-                                                    "Sau khi đóng phiên, bàn sẽ trở về trạng thái Trống.",
+                                                    "Sau khi đóng phiên, bàn sẽ trở về trạng thái Chưa sử dụng.",
                                                 change: {
                                                     kind: "closeSession",
                                                     session,
@@ -157,7 +158,7 @@ function TableCard({
                                     title: `Mở phiên ${table.name}`,
                                     label: "Mở phiên",
                                     description:
-                                        "Bàn sẽ chuyển sang trạng thái Đang dùng.",
+                                        "Bàn sẽ chuyển sang trạng thái Đang trống để đón khách qua QR.",
                                     change: {
                                         kind: "openSession",
                                         tableId: table.id,
@@ -210,6 +211,7 @@ function TableCard({
 }
 
 type BoardProps = {
+    focusTableId?: string;
     guestInvites?: boolean;
     gateway: SeatingGateway;
     canManageCatalog: boolean;
@@ -229,6 +231,7 @@ function BoardContent({
     gateway,
     canManageCatalog,
     canManageSessions,
+    focusTableId,
 }: BoardProps) {
     const { can } = usePermissions();
     const sidebar =
@@ -244,14 +247,28 @@ function BoardContent({
     const [editorError, setEditorError] = useState<string | null>(null);
     const [notice, setNotice] = useState("");
     const [reloading, setReloading] = useState(false);
-    const [areaFilter, setSelectedArea] = useState("");
-    const selectedArea = board?.areas.some((area) => area.id === areaFilter)
-        ? areaFilter
+    const targetTable = board?.tables.find(
+        (table) => table.id === focusTableId,
+    );
+    const [areaFilter, setSelectedArea] = useState<string | null>(null);
+    const requestedArea = areaFilter ?? targetTable?.areaId ?? "";
+    const selectedArea = board?.areas.some((area) => area.id === requestedArea)
+        ? requestedArea
         : "";
     const [statusFilter, setStatusFilter] = useState<TableFilter>("all");
     const [editor, setEditor] = useState<SeatingEditorAction | null>(null);
     const mutationPending = useRef(false);
     const intent = useRef<{ payload: string; key: string } | null>(null);
+    const focused = useRef(false);
+
+    useEffect(() => {
+        if (!targetTable || focused.current) return;
+        const element = document.getElementById(tableElementId(targetTable.id));
+        if (!element) return;
+        focused.current = true;
+        element.focus({ preventScroll: true });
+        element.scrollIntoView({ block: "center", behavior: "instant" });
+    }, [targetTable]);
 
     async function reload() {
         setReloading(true);
@@ -321,8 +338,8 @@ function BoardContent({
         board?.tables.filter(
             (table) => !selectedArea || table.areaId === selectedArea,
         ) ?? [];
-    const freeCount = scopedTables.filter((table) => !table.session).length;
-    const occupiedCount = scopedTables.length - freeCount;
+    const counts = { unused: 0, free: 0, occupied: 0 };
+    for (const table of scopedTables) counts[tableStatus(table)]++;
     const hasFreeTable = board?.tables.some((table) => !table.session) ?? false;
     const disabled =
         !board || loading || reloading || saving || Boolean(loadError);
@@ -392,15 +409,25 @@ function BoardContent({
                             <dt>Tổng số bàn</dt>
                             <dd>{scopedTables.length}</dd>
                         </div>
-                        <div>
-                            <dt>Trống</dt>
-                            <dd>{freeCount}</dd>
-                        </div>
-                        <div>
-                            <dt>Đang phục vụ</dt>
-                            <dd>{occupiedCount}</dd>
-                        </div>
+                        {canManageSessions &&
+                            (Object.keys(counts) as TableStatus[]).map(
+                                (status) => (
+                                    <div key={status}>
+                                        <dt>{tableStatusLabels[status]}</dt>
+                                        <dd>{counts[status]}</dd>
+                                    </div>
+                                ),
+                            )}
                     </dl>
+                    {focusTableId && query.isSuccess && !targetTable && (
+                        <p
+                            role="status"
+                            className="text-sm text-muted-foreground"
+                        >
+                            Không tìm thấy bàn được chọn. Bàn có thể đã được gỡ
+                            khỏi sơ đồ.
+                        </p>
+                    )}
                     <section
                         className="workspace-panel flex flex-wrap items-end gap-3 text-sm"
                         aria-label="Bộ lọc sơ đồ bàn"
@@ -408,6 +435,7 @@ function BoardContent({
                         <label className="grid min-w-0 gap-2">
                             Khu vực
                             <select
+                                aria-label="Khu vực"
                                 value={selectedArea}
                                 className="h-11 w-full min-w-0 max-w-56 rounded-md border bg-background px-2"
                                 onChange={(event) =>
@@ -426,6 +454,7 @@ function BoardContent({
                             <label className="grid min-w-0 gap-2">
                                 Trạng thái
                                 <select
+                                    aria-label="Trạng thái"
                                     value={statusFilter}
                                     className="h-11 rounded-md border bg-background px-2"
                                     onChange={(event) =>
@@ -437,12 +466,14 @@ function BoardContent({
                                     <option value="all">
                                         Tất cả ({scopedTables.length})
                                     </option>
-                                    <option value="free">
-                                        Trống ({freeCount})
-                                    </option>
-                                    <option value="occupied">
-                                        Đang dùng ({occupiedCount})
-                                    </option>
+                                    {(Object.keys(counts) as TableStatus[]).map(
+                                        (status) => (
+                                            <option key={status} value={status}>
+                                                {tableStatusLabels[status]} (
+                                                {counts[status]})
+                                            </option>
+                                        ),
+                                    )}
                                 </select>
                             </label>
                         )}
@@ -459,8 +490,8 @@ function BoardContent({
                                     (table) =>
                                         table.areaId === area.id &&
                                         (statusFilter === "all" ||
-                                            Boolean(table.session) ===
-                                                (statusFilter === "occupied")),
+                                            tableStatus(table) ===
+                                                statusFilter),
                                 );
                                 return (
                                     <section
@@ -549,6 +580,10 @@ function BoardContent({
                                                     disabled={disabled}
                                                     hasFreeTable={hasFreeTable}
                                                     guestInvites={guestInvites}
+                                                    selected={
+                                                        table.id ===
+                                                        focusTableId
+                                                    }
                                                     onEdit={edit}
                                                 />
                                             ))}

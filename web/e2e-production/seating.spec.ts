@@ -20,7 +20,7 @@ test("manual reload updates the board and reports a failed refresh", async ({
                             id: 2,
                             code: "T2",
                             name: "Bàn số hai",
-                            status: occupied ? "DANG_DUNG" : "TRONG",
+                            status: occupied ? "DANG_DUNG" : "CHUA_SU_DUNG",
                             session: occupied
                                 ? { id: 3, openedAt: "2026-11-18T03:00:00Z" }
                                 : null,
@@ -32,7 +32,9 @@ test("manual reload updates the board and reports a failed refresh", async ({
     });
     await page.goto("/tables");
     const table = page.getByRole("article", { name: "Bàn số hai" });
-    await expect(table.getByText("Trống", { exact: true })).toBeVisible();
+    await expect(
+        table.getByText("Chưa sử dụng", { exact: true }),
+    ).toBeVisible();
     const reload = page.getByRole("button", {
         name: "Tải lại sơ đồ",
         exact: true,
@@ -40,8 +42,15 @@ test("manual reload updates the board and reports a failed refresh", async ({
     occupied = true;
     await reload.click();
     await expect(page.getByText("Đã cập nhật sơ đồ bàn.")).toBeVisible();
-    await expect(table.getByText("Đang dùng", { exact: true })).toBeVisible();
-    await expect(page.locator(".table-summary dd")).toHaveText(["1", "0", "1"]);
+    await expect(
+        table.getByText("Đang sử dụng", { exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".table-summary dd")).toHaveText([
+        "1",
+        "0",
+        "0",
+        "1",
+    ]);
     failed = true;
     await reload.click();
     await expect(page.getByText(/Chưa cập nhật được sơ đồ bàn/)).toBeVisible();
@@ -76,7 +85,7 @@ test("staff retries an open command with the same key and sees the refreshed ses
                                 id: 2,
                                 code: "T2",
                                 name: "Bàn số hai",
-                                status: opened ? "DANG_DUNG" : "TRONG",
+                                status: opened ? "TRONG" : "CHUA_SU_DUNG",
                                 session: opened
                                     ? {
                                           id: 3,
@@ -100,7 +109,9 @@ test("staff retries an open command with the same key and sees the refreshed ses
     });
     await page.goto("/tables");
     const table = page.getByRole("article", { name: "Bàn số hai" });
-    await expect(table.getByText("Trống", { exact: true })).toBeVisible();
+    await expect(
+        table.getByText("Chưa sử dụng", { exact: true }),
+    ).toBeVisible();
     await expect(
         page.getByRole("button", { name: "Thêm khu vực" }),
     ).toHaveCount(0);
@@ -109,7 +120,7 @@ test("staff retries an open command with the same key and sees the refreshed ses
     await dialog.getByRole("button", { name: "Mở phiên" }).click();
     await expect(dialog.getByRole("alert")).toBeVisible();
     await dialog.getByRole("button", { name: "Mở phiên" }).click();
-    await expect(table.getByText("Đang dùng", { exact: true })).toBeVisible();
+    await expect(table.getByText("Đang trống", { exact: true })).toBeVisible();
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
 });

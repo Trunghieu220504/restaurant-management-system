@@ -16,6 +16,7 @@ public sealed class SeatingServiceSqlServerTests : IAsyncLifetime
     private readonly string databaseName = "RestaurantSeatingApiTest_" + Guid.NewGuid().ToString("N");
     private readonly FakeDays days = new();
     private readonly FakeGuard guard = new();
+    private readonly FakeActivity activity = new();
     private string? connectionString;
 
     public async Task InitializeAsync()
@@ -44,7 +45,7 @@ public sealed class SeatingServiceSqlServerTests : IAsyncLifetime
     private (SeatingCatalog Catalog, SeatingSessions Sessions, SeatingDbContext Db) NewServices()
     {
         var db = NewContext();
-        return (new SeatingCatalog(db, TestBusinessAudit.Instance), new SeatingSessions(db, days, guard, TimeProvider.System, TestBusinessAudit.Instance), db);
+        return (new SeatingCatalog(db, TestBusinessAudit.Instance, activity), new SeatingSessions(db, days, guard, TimeProvider.System, TestBusinessAudit.Instance), db);
     }
 
     private async Task<long> CreateAreaAsync(string code = "A")
@@ -78,6 +79,36 @@ public sealed class SeatingServiceSqlServerTests : IAsyncLifetime
     {
         await using var db = NewContext();
         return await db.Sessions.CountAsync(x => x.BanHienTaiId == tableId && x.DongLuc == null);
+    }
+
+    [SqlServerFact]
+    public async Task Board_activity_follows_confirmation_transfer_close_and_reopen_without_reusing_old_visits()
+    {
+        var area = await CreateAreaAsync();
+        var first = await CreateTableAsync(area, "T1");
+        var second = await CreateTableAsync(area, "T2");
+        var (catalog, sessions, db) = NewServices();
+        await using var _ = db;
+        async Task<string> Status(long id) => (await catalog.BoardAsync(default)).SelectMany(x => x.Tables).Single(x => x.Id == id).Status;
+        Assert.Equal(BoardStatuses.Unused, await Status(first));
+        var session = (await sessions.OpenAsync(first, Staff, Guid.NewGuid(), default)).Value!;
+        Assert.Equal(BoardStatuses.Free, await Status(first));
+        activity.Confirmed.Add(session.Id);
+        Assert.Equal(BoardStatuses.InUse, await Status(first));
+        Assert.Null((await sessions.TransferAsync(session.Id, new TransferRequest(second, "Test move"), Staff, Guid.NewGuid(), default)).Error);
+        Assert.Equal(BoardStatuses.Unused, await Status(first));
+        Assert.Equal(BoardStatuses.InUse, await Status(second));
+        Assert.Null((await sessions.CloseAsync(session.Id, Staff, Guid.NewGuid(), default)).Error);
+        Assert.Equal(BoardStatuses.Unused, await Status(second));
+        Assert.Null((await sessions.OpenAsync(second, Staff, Guid.NewGuid(), default)).Error);
+        Assert.Equal(BoardStatuses.Free, await Status(second));
+    }
+
+    private sealed class FakeActivity : ISessionActivityLookup
+    {
+        public HashSet<long> Confirmed { get; } = [];
+        public Task<IReadOnlySet<long>> ConfirmedSessionIdsAsync(IReadOnlyCollection<long> sessionIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlySet<long>>(sessionIds.Where(Confirmed.Contains).ToHashSet());
     }
 
     [SqlServerFact]
@@ -393,7 +424,7 @@ public sealed class SeatingServiceSqlServerTests : IAsyncLifetime
 
         // A stale version is refused; the fresh one is accepted and changes the version.
         await using var stale = NewContext();
-        var staleCatalog = new SeatingCatalog(stale, TestBusinessAudit.Instance);
+        var staleCatalog = new SeatingCatalog(stale, TestBusinessAudit.Instance, activity);
         var renamed = (await catalog.UpdateAreaAsync(area.Id, new UpdateAreaRequest("Terrace", area.Version), default)).Value!;
         Assert.NotEqual(area.Version, renamed.Version);
         Assert.Equal(SeatingErrors.ConcurrencyConflict, (await staleCatalog.UpdateAreaAsync(area.Id, new UpdateAreaRequest("Late", area.Version), default)).Error);
@@ -402,18 +433,18 @@ public sealed class SeatingServiceSqlServerTests : IAsyncLifetime
         // An area with active tables cannot be archived; once they are archived it can.
         Assert.Equal(SeatingErrors.AreaHasActiveTables, (await catalog.ArchiveAreaAsync(area.Id, new ArchiveRequest(renamed.Version), default)).Error);
         await using var tableDb = NewContext();
-        var tableCatalog = new SeatingCatalog(tableDb, TestBusinessAudit.Instance);
+        var tableCatalog = new SeatingCatalog(tableDb, TestBusinessAudit.Instance, activity);
         foreach (var t in await tableCatalog.ListTablesAsync(default))
             Assert.Null((await tableCatalog.ArchiveTableAsync(t.Id, new ArchiveRequest(t.Version), default)).Error);
         await using var areaDb = NewContext();
-        var archived = await new SeatingCatalog(areaDb, TestBusinessAudit.Instance).ArchiveAreaAsync(area.Id, new ArchiveRequest(renamed.Version), default);
+        var archived = await new SeatingCatalog(areaDb, TestBusinessAudit.Instance, activity).ArchiveAreaAsync(area.Id, new ArchiveRequest(renamed.Version), default);
         Assert.False(archived.Value!.Active);
         await using var late = NewContext();
-        Assert.Equal(SeatingErrors.AreaInactive, (await new SeatingCatalog(late, TestBusinessAudit.Instance).CreateTableAsync(new CreateTableRequest(area.Id, "T3", "x"), default)).Error);
+        Assert.Equal(SeatingErrors.AreaInactive, (await new SeatingCatalog(late, TestBusinessAudit.Instance, activity).CreateTableAsync(new CreateTableRequest(area.Id, "T3", "x"), default)).Error);
     }
 
     [SqlServerFact]
-    public async Task A_table_with_an_open_session_cannot_be_archived_and_the_board_shows_it_in_use()
+    public async Task A_table_with_an_empty_open_session_cannot_be_archived_and_the_board_shows_it_free()
     {
         var area = await CreateAreaAsync();
         var (busy, free) = (await CreateTableAsync(area, "T1"), await CreateTableAsync(area, "T2"));
@@ -425,9 +456,9 @@ public sealed class SeatingServiceSqlServerTests : IAsyncLifetime
 
         var board = await catalog.BoardAsync(default);
         var tables = Assert.Single(board).Tables;
-        Assert.Equal(BoardStatuses.InUse, tables.Single(x => x.Id == busy).Status);
+        Assert.Equal(BoardStatuses.Free, tables.Single(x => x.Id == busy).Status);
         Assert.Equal(session.Id, tables.Single(x => x.Id == busy).Session!.Id);
-        Assert.Equal(BoardStatuses.Free, tables.Single(x => x.Id == free).Status);
+        Assert.Equal(BoardStatuses.Unused, tables.Single(x => x.Id == free).Status);
         Assert.Null(tables.Single(x => x.Id == free).Session);
     }
 
@@ -440,12 +471,12 @@ public sealed class SeatingServiceSqlServerTests : IAsyncLifetime
         var areaB = (await catalog.CreateAreaAsync(new CreateAreaRequest("B", "B"), default)).Value!;
         var table = (await catalog.CreateTableAsync(new CreateTableRequest(areaA.Id, "T1", "T1"), default)).Value!;
         await using var archiveDb = NewContext();
-        Assert.Null((await new SeatingCatalog(archiveDb, TestBusinessAudit.Instance).ArchiveAreaAsync(areaB.Id, new ArchiveRequest(areaB.Version), default)).Error);
+        Assert.Null((await new SeatingCatalog(archiveDb, TestBusinessAudit.Instance, activity).ArchiveAreaAsync(areaB.Id, new ArchiveRequest(areaB.Version), default)).Error);
         await using var moveDb = NewContext();
         Assert.Equal(SeatingErrors.AreaInactive,
-            (await new SeatingCatalog(moveDb, TestBusinessAudit.Instance).UpdateTableAsync(table.Id, new UpdateTableRequest(areaB.Id, "T1", table.Version), default)).Error);
+            (await new SeatingCatalog(moveDb, TestBusinessAudit.Instance, activity).UpdateTableAsync(table.Id, new UpdateTableRequest(areaB.Id, "T1", table.Version), default)).Error);
         await using var okDb = NewContext();
-        var renamed = await new SeatingCatalog(okDb, TestBusinessAudit.Instance).UpdateTableAsync(table.Id, new UpdateTableRequest(areaA.Id, "Renamed", table.Version), default);
+        var renamed = await new SeatingCatalog(okDb, TestBusinessAudit.Instance, activity).UpdateTableAsync(table.Id, new UpdateTableRequest(areaA.Id, "Renamed", table.Version), default);
         Assert.Equal("Renamed", renamed.Value!.Name);
         Assert.Equal(table.PublicQrCode, renamed.Value.PublicQrCode);
     }
