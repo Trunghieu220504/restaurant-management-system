@@ -17,7 +17,7 @@ test("verified guest retries a limited batch and tracks it at 360px", async ({
         .getByRole("button", { name: "Chọn", exact: true })
         .first()
         .click();
-    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    await page.getByRole("button", { name: "Giỏ hàng", exact: true }).click();
     await page.getByRole("button", { name: /Tăng số lượng Trà đào/ }).click();
     const send = page.getByRole("button", { name: "Xác nhận đặt món" });
     await send.click();
@@ -44,7 +44,7 @@ test("guest can reopen table order history after scanning again in a new tab", a
         .getByRole("button", { name: "Chọn", exact: true })
         .first()
         .click();
-    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    await page.getByRole("button", { name: "Giỏ hàng", exact: true }).click();
     await page.getByRole("button", { name: "Xác nhận đặt món" }).click();
     await expect(page.getByText("Lần gọi món 01")).toBeVisible();
     const other = await context.newPage();
@@ -98,7 +98,7 @@ test("QR basket caps each dish across variants and the whole batch", async ({
         3,
     );
     await expect(page.locator(".qr-add:enabled")).toHaveCount(0);
-    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    await page.getByRole("button", { name: "Giỏ hàng", exact: true }).click();
     await page
         .getByRole("button", { name: /Giảm số lượng/ })
         .first()
@@ -162,7 +162,7 @@ test("an unavailable variant can be removed after the server rejects a cart", as
         .getByRole("button", { name: "Chọn", exact: true })
         .first()
         .click();
-    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    await page.getByRole("button", { name: "Giỏ hàng", exact: true }).click();
     api.sold = true;
     const send = page.getByRole("button", { name: "Xác nhận đặt món" });
     await send.click();

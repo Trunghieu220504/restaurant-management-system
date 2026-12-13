@@ -100,8 +100,9 @@ export function OrderComposer({
         }));
     }
     return (
-        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(21rem,2fr)]">
+        <div className="pos-composer grid min-w-0 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(21rem,2fr)]">
             <section
+                data-reveal-group
                 className="min-w-0 space-y-4"
                 aria-label="Thực đơn hôm nay"
             >
@@ -157,7 +158,7 @@ export function OrderComposer({
                                     key={value.id}
                                     disabled={sold || blocked}
                                     aria-pressed={itemId === value.id}
-                                    className="flex min-w-0 gap-3 rounded-md border bg-card p-3 text-left disabled:opacity-50 aria-pressed:border-primary"
+                                    className="pos-menu-item flex min-w-0 gap-3 rounded-md border bg-card p-3 text-left disabled:opacity-50 aria-pressed:border-primary"
                                     onClick={() => choose(value.id)}
                                 >
                                     {photo && (
@@ -356,6 +357,7 @@ export function OrderComposer({
                 </form>
             </section>
             <section
+                data-reveal-group
                 className="min-w-0 space-y-4 border-t pt-4 xl:border-t-0 xl:border-l xl:pt-0 xl:pl-5"
                 aria-label="Đợt món đang soạn"
             >

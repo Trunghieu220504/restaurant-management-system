@@ -8,7 +8,7 @@ const storageKey = "restaurant:workspace-appearance";
 const eventName = "restaurant:appearance-changed";
 const defaults = '{"theme":"light","motion":true}';
 const motionQuery = "(prefers-reduced-motion: reduce)";
-let memorySnapshot = defaults;
+const memorySnapshots = new Map<string, string>();
 
 function subscribe(callback: () => void) {
     window.addEventListener("storage", callback);
@@ -18,11 +18,13 @@ function subscribe(callback: () => void) {
         window.removeEventListener(eventName, callback);
     };
 }
-function snapshot() {
+function snapshot(key = storageKey) {
     try {
-        return localStorage.getItem(storageKey) ?? memorySnapshot;
+        return (
+            localStorage.getItem(key) ?? memorySnapshots.get(key) ?? defaults
+        );
     } catch {
-        return memorySnapshot;
+        return memorySnapshots.get(key) ?? defaults;
     }
 }
 export function parseAppearance(raw: string) {
@@ -39,13 +41,21 @@ export function parseAppearance(raw: string) {
         return { theme: "light" as const, motion: true };
     }
 }
-export function useWorkspaceAppearance() {
-    const raw = useSyncExternalStore(subscribe, snapshot, () => defaults);
+export function useWorkspaceAppearance(
+    scope: "workspace" | "guest" = "workspace",
+) {
+    const key = scope === "guest" ? "restaurant:guest-appearance" : storageKey;
+    const raw = useSyncExternalStore(
+        subscribe,
+        () => snapshot(key),
+        () => defaults,
+    );
     const settings = parseAppearance(raw);
     function change(next: { theme: "light" | "dark"; motion: boolean }) {
-        memorySnapshot = JSON.stringify(next);
+        const memorySnapshot = JSON.stringify(next);
+        memorySnapshots.set(key, memorySnapshot);
         try {
-            localStorage.setItem(storageKey, memorySnapshot);
+            localStorage.setItem(key, memorySnapshot);
         } catch {
             /* Keep controls usable when browser storage is unavailable. */
         }
@@ -54,6 +64,7 @@ export function useWorkspaceAppearance() {
     return { ...settings, change };
 }
 function subscribeMotion(callback: () => void) {
+    if (typeof matchMedia !== "function") return () => {};
     const query = matchMedia(motionQuery);
     query.addEventListener("change", callback);
     return () => query.removeEventListener("change", callback);
@@ -62,7 +73,8 @@ export function useWorkspaceMotion() {
     const { motion } = useWorkspaceAppearance();
     const reduced = useSyncExternalStore(
         subscribeMotion,
-        () => matchMedia(motionQuery).matches,
+        () =>
+            typeof matchMedia !== "function" || matchMedia(motionQuery).matches,
         () => true,
     );
     return motion && !reduced;
@@ -90,8 +102,12 @@ export function WorkspaceAppearanceSync() {
     );
     return null;
 }
-export function WorkspaceAppearanceControls() {
-    const { theme, motion, change } = useWorkspaceAppearance();
+export function WorkspaceAppearanceControls({
+    scope = "workspace",
+}: {
+    scope?: "workspace" | "guest";
+}) {
+    const { theme, motion, change } = useWorkspaceAppearance(scope);
     const themeLabel =
         theme === "light"
             ? "Chuyển sang giao diện tối"

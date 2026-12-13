@@ -131,7 +131,7 @@ export default function ReportCharts({ report }: { report: Report }) {
                                 radius={[4, 4, 0, 0]}
                                 maxBarSize={42}
                                 isAnimationActive={!reducedMotion}
-                                animationDuration={450}
+                                animationDuration={850}
                             />
                             <Line
                                 name="Lợi nhuận gộp"
@@ -143,7 +143,7 @@ export default function ReportCharts({ report }: { report: Report }) {
                                 activeDot={{ r: 5 }}
                                 connectNulls={false}
                                 isAnimationActive={!reducedMotion}
-                                animationDuration={450}
+                                animationDuration={850}
                             />
                         </ComposedChart>
                     </ResponsiveContainer>
@@ -203,7 +203,7 @@ export default function ReportCharts({ report }: { report: Report }) {
                                                 : 0
                                         }
                                         isAnimationActive={!reducedMotion}
-                                        animationDuration={450}
+                                        animationDuration={850}
                                     >
                                         {composition.methods.map(
                                             (method, index) => (

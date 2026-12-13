@@ -1,0 +1,395 @@
+@font-face {
+    font-family: "Restaurant Inter";
+    src: url("/fonts/InterVariable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+:root {
+    --font-restaurant: "Restaurant Inter", "Segoe UI", Arial, sans-serif;
+    --space-unit: 4px;
+    --motion-fast: 160ms;
+    --motion-enter: 380ms;
+    --motion-drawer: 280ms;
+    --ease-restaurant: cubic-bezier(0.22, 1, 0.36, 1);
+    --workspace-canvas: #edf4ef;
+    --workspace-soft: #f0f5f1;
+    --workspace-accent: #235b40;
+    --workspace-green: #183f32;
+    --workspace-gold: #856121;
+    --workspace-shadow: 0 6px 20px #173e2910;
+    --glass-chrome: #ffffffeb;
+    --surface-lighting: linear-gradient(120deg, #d4e9da70, #ffffff00 58%);
+    --foreground: #18362b;
+    --primary: #235b40;
+    --border: #d5e2d9;
+    --color-info: #2864a4;
+}
+html[data-workspace-theme="dark"] {
+    --background: #081713;
+    --workspace-canvas: #081713;
+    --workspace-panel: #142b24;
+    --workspace-soft: #19352b;
+    --workspace-accent: #8ae7b2;
+    --workspace-green: #163e2e;
+    --workspace-gold: #d7b879;
+    --foreground: #e7f3ec;
+    --muted-foreground: #afc6b9;
+    --primary: #8ae7b2;
+    --border: #365246;
+    --card: #142b24;
+    --card-foreground: #e7f3ec;
+    --glass-chrome: #142b24ed;
+    --surface-lighting: linear-gradient(120deg, #8ae7b20b, #142b2400 65%);
+    --workspace-shadow: 0 8px 28px #0000001a;
+}
+body,
+.login-page {
+    font-family: var(--font-restaurant);
+}
+.app-shell {
+    transition:
+        background-color 180ms ease,
+        color 180ms ease;
+    background: var(--surface-lighting), var(--workspace-canvas);
+    padding: 12px;
+    gap: 24px;
+    font-size: 14px;
+}
+.app-shell aside.app-sidebar {
+    border-radius: 8px;
+    background: var(--surface-lighting), var(--glass-chrome);
+    backdrop-filter: blur(18px);
+    box-shadow: var(--workspace-shadow);
+}
+.app-shell .app-header {
+    transition:
+        background-color 180ms ease,
+        border-color 180ms ease;
+    background: var(--glass-chrome);
+    backdrop-filter: blur(18px);
+    border-radius: 8px 8px 0 0;
+    padding-inline: 16px;
+    min-height: 72px;
+}
+.app-shell > div.min-w-0 {
+    border-radius: 8px;
+    background: var(--workspace-panel);
+    min-height: calc(100dvh - 24px);
+}
+.app-shell .app-content {
+    padding: 28px 24px 40px;
+}
+.app-content h1 {
+    font-size: 28px;
+    line-height: 1.25;
+    font-weight: 720;
+}
+.app-content :is(h2, h3) {
+    text-wrap: balance;
+}
+.app-content h2 {
+    line-height: 1.35;
+}
+.brand-copy {
+    font-size: 20px;
+}
+.app-sidebar nav a,
+.app-sidebar .nav-active-indicator,
+.app-sidebar > .mt-auto,
+.appearance-controls button,
+.app-sidebar .restaurant-logo {
+    border-radius: 8px;
+}
+.app-sidebar nav a {
+    min-height: 46px;
+}
+.app-sidebar nav a svg {
+    flex-shrink: 0;
+}
+.app-sidebar .nav-active-indicator {
+    background: linear-gradient(
+        100deg,
+        var(--workspace-accent-soft),
+        color-mix(in srgb, var(--workspace-accent-soft) 45%, var(--card))
+    );
+}
+.workspace-panel {
+    border-radius: 8px;
+    box-shadow: none;
+}
+.app-content :is(.workspace-panel, .order-detail, .order-list, .order-menu) {
+    min-width: 0;
+}
+.app-content :where(input, select, textarea) {
+    font-family: inherit;
+    font-size: 14px;
+    border-radius: 6px;
+    transition:
+        border-color var(--motion-fast),
+        box-shadow var(--motion-fast);
+}
+.app-content :where(input, select, textarea):focus-visible {
+    outline: 2px solid var(--workspace-accent);
+    outline-offset: 2px;
+}
+.app-content :where(table) {
+    font-size: 13px;
+}
+.app-content :where(th, td) {
+    padding-block: 13px;
+    vertical-align: middle;
+}
+.app-content :where(td, dd, time) {
+    font-variant-numeric: tabular-nums;
+}
+.app-content :where(button, a) {
+    transition:
+        background-color 160ms,
+        border-color 160ms,
+        color 160ms;
+}
+.app-content [data-slot="button"] {
+    border-radius: 6px;
+    min-height: 44px;
+}
+.app-content [data-slot="button"]:active:not(:disabled) {
+    transform: translateY(1px);
+}
+.app-content [role="alert"] {
+    border-radius: 6px;
+}
+.app-content details {
+    border-radius: 8px;
+}
+.floor-area .floor-table {
+    border-radius: 8px;
+    box-shadow: none;
+}
+.floor-area .table-symbol,
+.seating-workspace .table-summary > div,
+.floor-side > section,
+.station-stats > div,
+.station-symbol {
+    border-radius: 8px;
+}
+.station-workspace .kds-column {
+    border-radius: 8px;
+    backdrop-filter: none;
+}
+.kitchen-workspace .kds-ticket {
+    border-radius: 8px;
+    gap: 12px;
+}
+.kds-ticket > p.font-semibold {
+    font-size: 22px;
+    font-weight: 680;
+    line-height: 1.35;
+}
+.kds-ticket > strong {
+    font-size: 12px;
+}
+.kds-ticket > p:not(.font-semibold) {
+    overflow-wrap: anywhere;
+}
+.kds-ticket [data-slot="button"] {
+    min-height: 48px;
+    font-size: 14px;
+}
+.kds-ticket > time {
+    width: fit-content;
+    font-size: 13px;
+    padding: 8px 10px;
+    border-radius: 6px;
+}
+.station-band {
+    border-radius: 8px;
+    background: var(--workspace-soft);
+}
+.pos-composer {
+    align-items: start;
+}
+.pos-composer > section {
+    min-width: 0;
+}
+.pos-composer section[aria-label="Đợt món đang soạn"] {
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--workspace-soft);
+}
+.pos-composer section[aria-label="Đợt món đang soạn"] h3 {
+    font-size: 17px;
+}
+.pos-composer .pos-menu-item {
+    border-radius: 8px;
+    min-height: 112px;
+    overflow: hidden;
+}
+.pos-composer [aria-label="Thực đơn hôm nay"] img {
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+.pos-composer .pos-menu-item[aria-pressed="true"] {
+    background: var(--workspace-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--workspace-accent);
+}
+.pos-composer input[type="search"] {
+    min-height: 48px;
+}
+.pos-composer section[aria-label="Đợt món đang soạn"] ul {
+    max-height: 48dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.pos-composer section[aria-label="Đợt món đang soạn"] > div.sticky {
+    position: static;
+    background: transparent;
+}
+dialog:is(.workspace-drawer, [data-workspace-drawer="true"])[open] {
+    border-radius: 8px 0 0 8px;
+    animation-duration: var(--motion-drawer);
+}
+.login-page {
+    --login-gold: #c6a46b;
+}
+.login-page input {
+    font-size: 16px;
+}
+.login-page :is(input, button):focus-visible {
+    outline: 2px solid #327454;
+    outline-offset: 3px;
+}
+.app-content
+    :where(section[aria-labelledby="stock-count-heading"])
+    > [role="group"] {
+    border-radius: 8px;
+}
+.app-content :where(button[aria-pressed="true"]) {
+    border-color: var(--workspace-accent);
+}
+.workspace-route {
+    isolation: isolate;
+}
+@property --occupancy-progress {
+    syntax: "<number>";
+    initial-value: 0;
+    inherits: false;
+}
+.occupancy-summary {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 16px 0 24px;
+    font-size: 13px;
+}
+.occupancy-summary p {
+    margin-top: 5px;
+    color: var(--muted-foreground);
+}
+.occupancy-ring {
+    --occupancy-progress: var(--occupancy-target);
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+        var(--workspace-accent) calc(var(--occupancy-progress) * 1%),
+        var(--workspace-soft) 0
+    );
+    animation: occupancy-fill 850ms var(--ease-restaurant);
+}
+.occupancy-ring::before {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    border-radius: 50%;
+    background: var(--workspace-panel);
+}
+.occupancy-ring strong {
+    position: relative;
+    font-size: 17px;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+}
+@keyframes occupancy-fill {
+    from {
+        --occupancy-progress: 0;
+    }
+    to {
+        --occupancy-progress: var(--occupancy-target);
+    }
+}
+@media (min-width: 1280px) {
+    .pos-composer section[aria-label="Đợt món đang soạn"] {
+        position: sticky;
+        top: calc(92px + var(--safe-top));
+    }
+}
+@media (max-width: 1199px) {
+    .app-shell .app-content {
+        padding: 24px 20px 36px;
+    }
+}
+@media (max-width: 767px) {
+    .app-shell {
+        padding: 0 0 calc(5rem + var(--safe-bottom));
+    }
+    .app-shell > div.min-w-0 {
+        min-height: 100dvh;
+        border-radius: 0;
+    }
+    .app-shell .app-header {
+        padding-inline: 10px;
+        border-radius: 0;
+        min-height: 64px;
+    }
+    .app-shell .app-content {
+        padding: 24px 12px 32px;
+    }
+    .app-content h1 {
+        font-size: 25px;
+    }
+    .app-content :where(input, select, textarea) {
+        font-size: 16px;
+    }
+    .kds-ticket > p.font-semibold {
+        font-size: 22px;
+    }
+    .pos-composer section[aria-label="Đợt món đang soạn"] {
+        padding: 16px;
+    }
+    .app-shell .app-bottom-nav {
+        backdrop-filter: blur(18px);
+        background: var(--glass-chrome);
+    }
+}
+@media (prefers-reduced-transparency: reduce) {
+    .app-shell :is(.app-header, aside.app-sidebar) {
+        background: var(--workspace-panel);
+        backdrop-filter: none;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .app-shell *,
+    .app-shell *::before,
+    .app-shell *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+@media print {
+    .app-shell {
+        background: white;
+        display: block;
+        padding: 0;
+    }
+    .app-shell .app-content {
+        padding: 0;
+    }
+}

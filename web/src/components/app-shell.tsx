@@ -7,6 +7,7 @@ import {
     useRef,
     useState,
     ViewTransition,
+    Suspense,
     type ReactNode,
 } from "react";
 import {
@@ -32,6 +33,7 @@ import {
     type LucideIcon,
 } from "lucide-react";
 import { RestaurantLogo } from "@/components/restaurant-logo";
+import { WorkspaceMotion } from "./workspace-motion";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Forbidden } from "@/components/forbidden";
@@ -411,13 +413,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                             default: "none",
                         }}
                     >
-                        <div className="workspace-route">
-                            {canAccess(pathname, can) ? (
-                                children
-                            ) : (
-                                <Forbidden />
-                            )}
-                        </div>
+                        <Suspense
+                            fallback={
+                                <div className="workspace-route">
+                                    {children}
+                                </div>
+                            }
+                        >
+                            <WorkspaceMotion>
+                                {canAccess(pathname, can) ? (
+                                    children
+                                ) : (
+                                    <Forbidden />
+                                )}
+                            </WorkspaceMotion>
+                        </Suspense>
                     </ViewTransition>
                 </main>
             </div>

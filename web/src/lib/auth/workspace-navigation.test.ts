@@ -7,6 +7,16 @@ const granted =
         permissions.includes(permission);
 
 describe("four role workspaces", () => {
+    it("labels account administrators separately without adding restaurant access", () => {
+        const admin = granted(
+            "identity.accounts.manage",
+            "identity.roles.manage",
+        );
+        expect(workspaceRole(["Admin"], admin)).toBe("admin");
+        expect(
+            workspaceNavigation("admin", admin).links.map((link) => link.href),
+        ).toEqual(["/staff", "/more"]);
+    });
     it("keeps kitchen and bar navigation tied to their actual station permissions", () => {
         const bar = granted(
             "fulfillment.bar.process",

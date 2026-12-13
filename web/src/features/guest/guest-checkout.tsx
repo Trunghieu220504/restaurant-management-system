@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, Trash2, X } from "lucide-react";
 import { MenuPhoto, menuPhotoSource } from "@/features/catalog/menu-photo";
+import { maxGuestBatchPortions, maxGuestItemPortions } from "./order-limits";
 import {
     money,
     type Dish,
@@ -8,7 +9,6 @@ import {
     type Variant,
     type useGuestOrders,
 } from "./use-guest-orders";
-import { maxGuestItemPortions, maxGuestBatchPortions } from "./order-limits";
 type Orders = ReturnType<typeof useGuestOrders>;
 export type Edit = {
     dish: Dish;
@@ -30,6 +30,23 @@ export function DishEditor({
     const [variant, setVariant] = useState(edit.variant);
     const [options, setOptions] = useState(line?.optionIds ?? []);
     const [note, setNote] = useState(line?.note ?? "");
+    const [quantity, setQuantity] = useState(Number(line?.quantity ?? 1));
+    const otherLines =
+        orders.cart?.items.filter((item) => item.id !== line?.id) ?? [];
+    const limit = Math.max(
+        0,
+        Math.min(
+            maxGuestBatchPortions -
+                otherLines.reduce(
+                    (sum, item) => sum + Number(item.quantity),
+                    0,
+                ),
+            maxGuestItemPortions -
+                otherLines
+                    .filter((item) => item.menuItemId === dish.id)
+                    .reduce((sum, item) => sum + Number(item.quantity), 0),
+        ),
+    );
     useEffect(() => {
         const dialog = modal.current!;
         dialog.showModal();
@@ -58,6 +75,7 @@ export function DishEditor({
                     <X />
                 </button>
             </div>
+            <MenuPhoto src={menuPhotoSource(dish.id, dish.imageObjectKey)} />
             <fieldset>
                 <legend>Phân loại</legend>
                 {dish.variants.map((v) => (
@@ -116,6 +134,28 @@ export function DishEditor({
                     onChange={(e) => setNote(e.target.value)}
                 />
             </label>
+            <div className="qr-between qr-detail-quantity">
+                <span>Số lượng</span>
+                <div className="qr-counter">
+                    <button
+                        type="button"
+                        aria-label="Giảm số lượng"
+                        disabled={quantity <= 1 || orders.disabled}
+                        onClick={() => setQuantity((value) => value - 1)}
+                    >
+                        <Minus aria-hidden="true" size={18} />
+                    </button>
+                    <output aria-live="polite">{quantity}</output>
+                    <button
+                        type="button"
+                        aria-label="Tăng số lượng"
+                        disabled={quantity >= limit || orders.disabled}
+                        onClick={() => setQuantity((value) => value + 1)}
+                    >
+                        <Plus aria-hidden="true" size={18} />
+                    </button>
+                </div>
+            </div>
             {stale ? (
                 <p role="alert">
                     Giỏ hàng đã thay đổi. Đóng và mở lại món để sửa.
@@ -125,7 +165,13 @@ export function DishEditor({
             )}
             <button
                 className="qr-primary"
-                disabled={!valid || variant.soldOut || orders.disabled || stale}
+                disabled={
+                    !valid ||
+                    variant.soldOut ||
+                    orders.disabled ||
+                    stale ||
+                    quantity > limit
+                }
                 onClick={async () => {
                     if (
                         await orders.change(
@@ -133,7 +179,7 @@ export function DishEditor({
                                 id: line?.id ?? null,
                                 menuItemId: dish.id,
                                 variantId: variant.id,
-                                quantity: line?.quantity ?? 1,
+                                quantity,
                                 optionIds: options,
                                 note,
                             },
@@ -147,7 +193,7 @@ export function DishEditor({
                 {money(
                     (Number(variant.price) +
                         extras.reduce((s, o) => s + Number(o.extraPrice), 0)) *
-                        Number(line?.quantity ?? 1),
+                        quantity,
                 )}
             </button>
         </dialog>
@@ -186,6 +232,11 @@ export function GuestCheckout({
             ?.variants.find((v) => v.id === line.variantId && !v.soldOut);
     return (
         <>
+            {orders.error && (
+                <p className="qr-alert" role="alert">
+                    {orders.error}
+                </p>
+            )}
             {cart.items.map((line) => {
                 const dish = items.get(line.menuItemId),
                     variant = available(line),

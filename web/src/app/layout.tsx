@@ -5,6 +5,7 @@ import "./globals.css";
 import "./workspace.css";
 import "./interface.css";
 import "./role-workspaces.css";
+import "./experience.css";
 
 export const metadata: Metadata = {
     title: "Quản lý nhà hàng",
@@ -23,6 +24,15 @@ export default function RootLayout({
 }>) {
     return (
         <html lang="vi">
+            <head>
+                <link
+                    rel="preload"
+                    href="/fonts/InterVariable.woff2"
+                    as="font"
+                    type="font/woff2"
+                    crossOrigin="anonymous"
+                />
+            </head>
             <body>
                 <AppProviders>{children}</AppProviders>
             </body>
