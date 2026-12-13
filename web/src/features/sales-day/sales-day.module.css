@@ -22,7 +22,7 @@
 .eyebrow {
     font-size: 11px;
     font-weight: 600;
-    color: #6b7280;
+    color: var(--muted-foreground);
     margin-bottom: 8px;
 }
 .banner {
@@ -34,7 +34,7 @@
 .label {
     display: block;
     font-size: 12px;
-    color: #626972;
+    color: var(--muted-foreground);
     margin-bottom: 7px;
 }
 .date {
@@ -65,7 +65,7 @@
     min-height: 44px;
     padding: 10px 12px;
     min-width: 0;
-    border: 1px solid #cbd0d5;
+    border: 1px solid var(--border);
     border-radius: 5px;
     background: var(--card);
 }
@@ -98,7 +98,7 @@
 }
 .summary dt {
     font-size: 13px;
-    color: #626972;
+    color: var(--muted-foreground);
     margin-bottom: 12px;
 }
 .summary dd {
@@ -108,7 +108,7 @@
 }
 .summary small {
     font-size: 12px;
-    color: #626972;
+    color: var(--muted-foreground);
 }
 .summary .timestamp {
     font-size: 17px;
@@ -117,14 +117,14 @@
     margin: 18px 0;
     padding: 12px;
     border-left: 3px solid #be3030;
-    background: #fff0f0;
-    color: #9d2525;
+    background: var(--workspace-danger-bg);
+    color: var(--workspace-danger);
     font-size: 14px;
 }
 .notice {
     margin-top: 24px;
     font-size: 14px;
-    color: #626972;
+    color: var(--muted-foreground);
 }
 .form,
 .closing,
@@ -154,8 +154,8 @@
     padding: 8px 12px;
     border: 1px solid #f4cccc;
     border-radius: 8px;
-    background: #fff0f0;
-    color: #9d2525;
+    background: var(--workspace-danger-bg);
+    color: var(--workspace-danger);
 }
 .preview {
     display: grid;
@@ -184,7 +184,7 @@
     font-weight: 600;
 }
 .preview span {
-    color: #626972;
+    color: var(--muted-foreground);
     font-size: 13px;
 }
 .preview strong {
@@ -194,7 +194,7 @@
     min-height: 76px;
     resize: vertical;
     padding: 10px 12px;
-    border: 1px solid #cbd0d5;
+    border: 1px solid var(--border);
     border-radius: 5px;
     font: inherit;
 }
@@ -218,8 +218,8 @@
     margin: 18px 0;
     padding: 14px;
     border-left: 3px solid #287a4a;
-    background: #edf8f1;
-    color: #1d633a;
+    background: var(--workspace-accent-soft);
+    color: var(--workspace-accent);
 }
 .success p {
     margin-top: 4px;
@@ -229,7 +229,7 @@
     display: grid;
     gap: 1px;
     margin-top: 16px;
-    border-block: 1px solid #dce1e5;
+    border-block: 1px solid var(--border);
 }
 .history li {
     display: grid;
@@ -243,7 +243,7 @@
     border-bottom: 0;
 }
 .history small {
-    color: #626972;
+    color: var(--muted-foreground);
 }
 @media (max-width: 480px) {
     .summary {

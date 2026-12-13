@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { AppProviders } from "@/components/app-providers";
 import "./globals.css";
 import "./workspace.css";
+import "./interface.css";
+import "./role-workspaces.css";
 
 export const metadata: Metadata = {
     title: "Quản lý nhà hàng",
@@ -11,6 +13,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
     viewportFit: "cover",
+    themeColor: "#ffffff",
 };
 
 export default function RootLayout({

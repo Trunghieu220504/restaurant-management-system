@@ -29,14 +29,20 @@ const ticketStatuses: Record<string, string> = {
 const field = "min-h-11 min-w-0 rounded-md border bg-background px-3 py-2";
 const incidentTicketsKey = ["fulfillment", "incident-tickets"] as const;
 
-export function IncidentPanel({ orderId }: { orderId?: string }) {
+export function IncidentPanel({
+    orderId,
+    initialTicketId,
+}: {
+    orderId?: string;
+    initialTicketId?: string;
+}) {
     const { can } = usePermissions();
     const { user } = useAuth();
     const queryClient = useQueryClient();
     const title = useId();
     const approve =
         can("fulfillment.incidents.approve") && user?.roles.includes("Manager");
-    const [ticketId, selectTicket] = useState("");
+    const [ticketId, selectTicket] = useState(initialTicketId ?? "");
     const [incident, selectIncident] = useState<PendingIncident | null>(null);
     const [decision, setDecision] = useState<IncidentDecision | "">("");
     const [reportReason, setReportReason] = useState("");

@@ -1,0 +1,76 @@
+.nav-active-indicator {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 1px solid #b7e2c6;
+    border-radius: 8px;
+    background: #d6f2df;
+}
+.workspace-route {
+    min-width: 0;
+}
+.app-bottom-nav a[aria-current="page"] {
+    background: #d6f2df;
+    color: #164c31;
+}
+aside.app-sidebar {
+    view-transition-name: staff-sidebar;
+}
+.app-header {
+    view-transition-name: staff-header;
+}
+.app-bottom-nav {
+    view-transition-name: staff-bottom-nav;
+}
+::view-transition-group(staff-sidebar),
+::view-transition-group(staff-header),
+::view-transition-group(staff-bottom-nav) {
+    animation: none;
+}
+::view-transition-old(staff-sidebar),
+::view-transition-new(staff-sidebar),
+::view-transition-old(staff-header),
+::view-transition-new(staff-header),
+::view-transition-old(staff-bottom-nav),
+::view-transition-new(staff-bottom-nav) {
+    animation: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+}
+::view-transition {
+    pointer-events: none;
+}
+::view-transition-group(.nav-indicator) {
+    animation-duration: 320ms;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(.workspace-fade) {
+    animation: workspace-out 120ms ease-in both;
+}
+::view-transition-new(.workspace-fade) {
+    animation: workspace-in 210ms ease-out 80ms both;
+}
+@keyframes workspace-out {
+    to {
+        opacity: 0;
+    }
+}
+@keyframes workspace-in {
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}
