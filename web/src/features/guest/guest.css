@@ -2,7 +2,7 @@
     --nav: calc(70px + var(--safe-bottom));
     min-height: 100dvh;
     color: var(--foreground);
-    background: #fff;
+    background: var(--card);
     padding-bottom: calc(var(--nav) + 24px);
     font-size: 15px;
     overflow-wrap: anywhere;
@@ -200,7 +200,7 @@
     left: var(--safe-left);
     right: var(--safe-right);
     width: calc(100% - var(--safe-left) - var(--safe-right));
-    background: white;
+    background: var(--card);
     z-index: 10;
     border-top: 1px solid var(--border);
 }
@@ -271,7 +271,7 @@
     width: min(92vw, 480px);
     padding: 18px;
     border-radius: 20px;
-    background: white;
+    background: var(--card);
     color: var(--foreground);
     overflow: auto;
 }

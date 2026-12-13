@@ -35,7 +35,7 @@
     border: 1px solid #cbd0d5;
     border-radius: 5px;
     align-items: center;
-    background: white;
+    background: var(--card);
 }
 .moneyInput:focus-within {
     outline: 2px solid #25805a;
@@ -83,7 +83,7 @@
     padding: 14px;
     border: 1px dashed #9ca3af;
     font-size: 13px;
-    background: white;
+    background: var(--card);
 }
 .receipt h3,
 .receipt > p {

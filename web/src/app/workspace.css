@@ -23,11 +23,77 @@
     margin-bottom: 8px;
 }
 .workspace-panel {
-    background: white;
+    background: var(--card);
     border: 1px solid var(--border);
     border-radius: 16px;
     padding: 24px;
     min-width: 0;
+}
+
+.overview-layout {
+    display: grid;
+    align-items: start;
+    gap: 20px;
+}
+
+.overview-main,
+.overview-side {
+    display: grid;
+    gap: 20px;
+    min-width: 0;
+}
+
+.overview-day {
+    display: grid;
+    gap: 12px;
+    padding: 22px;
+    border-radius: 16px;
+    background: var(--sidebar);
+    color: var(--sidebar-foreground);
+}
+
+.overview-day a {
+    background: var(--card);
+    color: var(--primary);
+}
+
+.overview-kpi {
+    background: var(--muted);
+    border-radius: 12px;
+}
+
+.overview-kpi svg {
+    color: var(--primary);
+}
+.overview-main .overview-kpi dd {
+    font-size: 1.35rem;
+    overflow-wrap: anywhere;
+}
+.overview-side .quick-action-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+.overview-side .quick-action {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 12px;
+    background: var(--card);
+}
+.overview-side .quick-action > svg:first-child {
+    grid-column: auto;
+    color: var(--primary);
+}
+.overview-side .quick-action:hover {
+    background: var(--surface-hover);
+}
+.overview-side dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 1200px) {
+    .overview-layout {
+        grid-template-columns: minmax(0, 1fr) minmax(280px, 29%);
+    }
 }
 .panel-heading {
     display: flex;
@@ -89,7 +155,7 @@
     min-width: 0;
 }
 .order-list {
-    background: #fff;
+    background: var(--card);
     border: 1px solid var(--border);
     border-radius: 14px;
     padding: 18px 14px;
@@ -132,7 +198,7 @@
 }
 .order-menu {
     padding: 20px;
-    background: #fff;
+    background: var(--card);
     border: 1px solid var(--border);
     border-radius: 14px;
 }
@@ -152,12 +218,12 @@
     font-size: 12px;
     min-height: 38px;
     padding: 7px 13px;
-    background: #fff;
+    background: var(--card);
     color: #556c65;
 }
 .menu-categories button[aria-pressed="true"] {
-    background: #115e59;
-    border-color: #115e59;
+    background: var(--primary);
+    border-color: var(--primary);
     color: #fff;
 }
 .order-menu .menu-grid {
@@ -184,11 +250,11 @@
     font-size: 13px;
 }
 .order-menu .menu-tile[aria-pressed="true"] {
-    box-shadow: 0 0 0 2px #115e59;
+    box-shadow: 0 0 0 2px var(--primary);
     background: #f4faf7;
 }
 .order-detail {
-    background: white;
+    background: var(--card);
     padding: 22px;
     border: 1px solid var(--border);
     border-radius: 14px;
@@ -243,7 +309,7 @@
     padding: 22px;
     border: 1px solid #d7e5de;
     border-radius: 15px;
-    background: #fff;
+    background: var(--card);
     min-width: 0;
 }
 .floor-table[data-occupied="true"] {
@@ -294,7 +360,7 @@
 .kitchen-workspace > header {
     border: 1px solid var(--border);
     padding: 18px 22px;
-    background: #fff;
+    background: var(--card);
     border-radius: 14px;
 }
 .kitchen-workspace > nav {
@@ -336,7 +402,7 @@
     width: 25px;
     height: 25px;
     border: 1px solid #d4dfd9;
-    background: #fff;
+    background: var(--card);
     border-radius: 7px;
     font-size: 12px;
 }
@@ -352,7 +418,7 @@
     padding: 18px;
     border-radius: 11px;
     box-shadow: 0 3px 7px #133b2a06;
-    background: white;
+    background: var(--card);
     min-width: 0;
     overflow-wrap: anywhere;
 }
@@ -391,30 +457,8 @@
     border: 0;
     padding: 0;
 }
-.overview-workspace dl > div {
-    border-radius: 14px;
-    min-height: 125px;
-}
-.overview-workspace dl > div:nth-child(2) {
-    background: #f6f2e9;
-    border-color: #e9dfc9;
-}
-.overview-workspace dl > div:nth-child(3) {
-    background: #edf4fc;
-    border-color: #d7e4f2;
-}
-.overview-workspace dl > div:nth-child(4) {
-    background: #edf7ef;
-    border-color: #d5e8d9;
-}
-.overview-workspace dl dd {
-    font-size: 34px;
-}
 .overview-workspace section > ul.divide-y {
-    background: white;
-    padding: 10px 22px;
-    border: 1px solid var(--border);
-    border-radius: 14px;
+    margin-top: 0;
 }
 .quick-action-grid {
     display: grid;
@@ -491,7 +535,7 @@
     place-items: center;
     width: 90px;
     height: 90px;
-    background: #fff;
+    background: var(--card);
     border: 1px solid #d4e5dc;
     border-radius: 50%;
     color: #246254;
@@ -581,7 +625,7 @@
     gap: 14px;
     min-height: 240px;
     border: 1px solid #dce6df;
-    background: #fff;
+    background: var(--card);
     border-radius: 16px;
     transition:
         background 0.15s,
@@ -647,7 +691,7 @@
 .guest-search input {
     border: 1px solid #dce7de;
     min-height: 46px;
-    background: white;
+    background: var(--card);
     border-radius: 10px;
     padding: 12px 16px;
     width: 100%;
@@ -659,7 +703,7 @@
     min-width: 0;
     gap: 0;
     border-radius: 14px;
-    background: #fff;
+    background: var(--card);
     border: 1px solid #dce6dd;
     overflow: hidden;
 }

@@ -6,7 +6,7 @@
     padding: 0;
     border: 1px solid #dce5e3;
     border-radius: 16px;
-    background: white;
+    background: var(--card);
     color: var(--foreground);
     overflow: hidden;
     box-shadow: 0 28px 90px #10232d4a;
@@ -45,7 +45,7 @@
     flex: none;
     border: 1px solid #e1e9e6;
     border-radius: 9px;
-    background: white;
+    background: var(--card);
     color: #52665e;
 }
 .body {
@@ -190,7 +190,7 @@
     padding: 8px 12px;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
-    background: white;
+    background: var(--card);
     font-size: 13px;
 }
 .footer {

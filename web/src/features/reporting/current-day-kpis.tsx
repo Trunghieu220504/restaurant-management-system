@@ -1,6 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import {
+    ChartNoAxesCombined,
+    CircleDollarSign,
+    RotateCcw,
+    Wallet,
+} from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import { Button } from "@/components/ui/button";
@@ -81,16 +87,31 @@ function KpiContent() {
                             : "Đang bán"}
                     </p>
                     <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        {[
-                            ["Doanh thu thuần", data.netRevenue],
-                            ["Tiền đã thu", data.receipts],
-                            ["Tiền đã hoàn", data.refunds],
-                            ["Thực thu sau hoàn", data.netCollected],
-                        ].map(([label, value]) => (
+                        {(
+                            [
+                                [
+                                    "Doanh thu thuần",
+                                    data.netRevenue,
+                                    ChartNoAxesCombined,
+                                ],
+                                ["Tiền đã thu", data.receipts, Wallet],
+                                ["Tiền đã hoàn", data.refunds, RotateCcw],
+                                [
+                                    "Thực thu sau hoàn",
+                                    data.netCollected,
+                                    CircleDollarSign,
+                                ],
+                            ] as const
+                        ).map(([label, value, Icon]) => (
                             <div
-                                key={String(label)}
-                                className="min-w-0 rounded-lg border bg-background p-4"
+                                key={label}
+                                className="overview-kpi min-w-0 p-4"
                             >
+                                <Icon
+                                    aria-hidden="true"
+                                    size={20}
+                                    className="mb-2"
+                                />
                                 <dt className="text-sm text-muted-foreground">
                                     {label}
                                 </dt>

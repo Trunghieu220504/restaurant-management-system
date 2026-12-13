@@ -55,7 +55,7 @@
     gap: 7px;
     padding: 9px 13px;
     min-height: 38px;
-    background: white;
+    background: var(--card);
     color: var(--ink);
     border: 1px solid #ccd9d5;
     border-radius: 9px;
@@ -89,7 +89,7 @@
 .cart {
     border: 1px solid var(--line);
     border-radius: 16px;
-    background: #fff;
+    background: var(--card);
     box-shadow: 0 2px 6px #163d2710;
 }
 .panel {
@@ -127,7 +127,7 @@
     padding: 0 11px;
     border: 1px solid #cfdad7;
     border-radius: 8px;
-    background: white;
+    background: var(--card);
     color: var(--ink);
     font: inherit;
     font-size: 14px;
