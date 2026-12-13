@@ -79,6 +79,7 @@ test("staff preview shows open, transfer and close after reload", async ({
 }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/dev/seating");
+    await expect(page.getByRole("article", { name: "Bàn 01" })).toBeVisible();
     await page.getByLabel("Quyền xem thử").selectOption("staff");
     await expect(
         page.getByRole("button", { name: "Thêm khu vực" }),
