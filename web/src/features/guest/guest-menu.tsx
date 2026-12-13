@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     ChefHat,
     Plus,
@@ -14,7 +14,13 @@ import { GuestOrderHistory } from "./guest-order-history";
 import { useGuestAccess } from "./guest-access";
 import { money, useGuestOrders } from "./use-guest-orders";
 import { maxGuestItemPortions, maxGuestBatchPortions } from "./order-limits";
+import { FloatingCart, GuestCartSheet } from "./floating-cart";
+import {
+    WorkspaceAppearanceControls,
+    useWorkspaceAppearance,
+} from "@/components/workspace-appearance";
 import "./guest.css";
+import "./guest-atelier.css";
 
 const tabs = [
     ["Thực đơn", Utensils],
@@ -45,6 +51,25 @@ function Workspace({ access, message }: ReturnType<typeof useGuestAccess>) {
     const [category, setCategory] = useState("");
     const [query, setQuery] = useState("");
     const [edit, setEdit] = useState<Edit | null>(null);
+    const [sheet, setSheet] = useState(false);
+    const content = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (content.current) content.current.scrollTop = 0;
+    }, [tab]);
+    const appearance = useWorkspaceAppearance("guest");
+    useEffect(() => {
+        document
+            .querySelector('meta[name="theme-color"]')
+            ?.setAttribute(
+                "content",
+                appearance.theme === "dark" ? "#101a15" : "#f5f2e9",
+            );
+        return () => {
+            document
+                .querySelector('meta[name="theme-color"]')
+                ?.setAttribute("content", "#ffffff");
+        };
+    }, [appearance.theme]);
     const orders = useGuestOrders(access);
     const { menu, cart, unread, markRead } = orders;
     useEffect(() => {
@@ -57,6 +82,7 @@ function Workspace({ access, message }: ReturnType<typeof useGuestAccess>) {
     );
     const count = cart?.items.reduce((s, i) => s + Number(i.quantity), 0) ?? 0;
     function go(index: number) {
+        setSheet(false);
         setTab(index);
         orders.clear();
         window.scrollTo(0, 0);
@@ -72,9 +98,31 @@ function Workspace({ access, message }: ReturnType<typeof useGuestAccess>) {
             ),
         }))
         .filter((g) => g.items.length);
+    const featured = menu?.groups
+        .flatMap((group) => group.items)
+        .find((dish) => menuPhotoSource(dish.id, dish.imageObjectKey));
+    const checkout = (
+        <GuestCheckout
+            orders={orders}
+            items={items}
+            back={() => go(0)}
+            open={(value) => {
+                orders.clear();
+                setEdit(value);
+            }}
+            sent={() => {
+                setSheet(false);
+                setTab(2);
+                window.scrollTo(0, 0);
+            }}
+        />
+    );
     return (
         <main
             className={"qr-page" + (tab === 1 && count ? " qr-with-cart" : "")}
+            data-guest-theme={appearance.theme}
+            data-guest-view={tab}
+            data-guest-motion={appearance.motion ? "on" : "off"}
         >
             <header className="qr-head">
                 <ChefHat size={28} />
@@ -83,9 +131,10 @@ function Workspace({ access, message }: ReturnType<typeof useGuestAccess>) {
                     <p role="status">{message}</p>
                 </div>
                 {access?.connected && <span className="qr-live">Đang mở</span>}
+                <WorkspaceAppearanceControls scope="guest" />
             </header>
-            <div className="qr-content">
-                {!edit && orders.error ? (
+            <div className="qr-content" ref={content}>
+                {!edit && !sheet && tab !== 1 && orders.error ? (
                     <p className="qr-alert" role="alert">
                         {orders.error}
                     </p>
@@ -104,11 +153,37 @@ function Workspace({ access, message }: ReturnType<typeof useGuestAccess>) {
                 )}
                 {tab === 0 && (
                     <>
+                        <section
+                            className="qr-menu-intro"
+                            aria-label="Thực đơn nhà hàng"
+                        >
+                            {featured && (
+                                <MenuPhoto
+                                    src={menuPhotoSource(
+                                        featured.id,
+                                        featured.imageObjectKey,
+                                    )}
+                                />
+                            )}
+                            <div>
+                                <p>{access?.tableName ?? "Thực đơn"}</p>
+                                <h2>
+                                    {access?.storeName || "Thực đơn nhà hàng"}
+                                </h2>
+                                <span>
+                                    {menu?.groups.length
+                                        ? `${menu.groups.length} danh mục`
+                                        : "Thực đơn"}
+                                </span>
+                            </div>
+                        </section>
                         <div className="qr-search">
                             <Search size={19} />
                             <input
                                 type="search"
-                                placeholder="Tìm món ăn, đồ uống"
+                                name="guest-menu-search"
+                                autoComplete="off"
+                                placeholder="Tìm món ăn, đồ uống…"
                                 aria-label="Tìm món"
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
@@ -262,19 +337,7 @@ function Workspace({ access, message }: ReturnType<typeof useGuestAccess>) {
                 {tab === 1 && (
                     <>
                         <h2>Giỏ hàng</h2>
-                        <GuestCheckout
-                            orders={orders}
-                            items={items}
-                            back={() => go(0)}
-                            open={(value) => {
-                                orders.clear();
-                                setEdit(value);
-                            }}
-                            sent={() => {
-                                setTab(2);
-                                window.scrollTo(0, 0);
-                            }}
-                        />
+                        {checkout}
                     </>
                 )}
                 {tab === 2 && (
@@ -295,6 +358,23 @@ function Workspace({ access, message }: ReturnType<typeof useGuestAccess>) {
                     </>
                 )}
             </div>
+            {access?.canSubmitOrders && tab !== 1 && (
+                <FloatingCart
+                    count={count}
+                    total={cart?.total ?? 0}
+                    motion={appearance.motion}
+                    loading={!cart}
+                    open={() => {
+                        orders.clear();
+                        setSheet(true);
+                    }}
+                />
+            )}
+            {sheet && (
+                <GuestCartSheet close={() => setSheet(false)}>
+                    {checkout}
+                </GuestCartSheet>
+            )}
             {access?.canSubmitOrders && (
                 <nav className="qr-nav" aria-label="Gọi món">
                     {tabs.map(([name, Icon], i) => (

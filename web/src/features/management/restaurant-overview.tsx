@@ -15,6 +15,7 @@ import {
 import { useAuth } from "@/components/auth/auth-provider";
 import { usePermissions } from "@/components/permission-provider";
 import { Button } from "@/components/ui/button";
+import { AnimatedValue } from "@/components/workspace-motion";
 import { LiveQueryScope } from "@/lib/realtime/live-query";
 import { readOperation } from "@/features/operations/operation-request";
 import { localBusinessDate, type BusinessDay } from "@/features/sales-day/api";
@@ -192,6 +193,7 @@ function OverviewContent({ day, reloadDay, children }: Props) {
             <dl className={s.metrics} aria-label="Thống kê nhà hàng">
                 <Metric
                     label="Doanh thu"
+                    numeric={current ? Number(current.netRevenue) : null}
                     value={
                         current
                             ? currency.format(Number(current.netRevenue))
@@ -232,6 +234,7 @@ function OverviewContent({ day, reloadDay, children }: Props) {
                 />
                 <Metric
                     label="Thực thu ròng"
+                    numeric={current ? Number(current.netCollected) : null}
                     value={
                         current
                             ? currency.format(Number(current.netCollected))
@@ -241,7 +244,7 @@ function OverviewContent({ day, reloadDay, children }: Props) {
                     icon={Wallet}
                 />
             </dl>
-            <div className={s.visuals}>
+            <div className={s.visuals} data-reveal-group>
                 <RevenueChart
                     days={days}
                     loading={canReport && (history.isPending || live.isPending)}
@@ -276,6 +279,32 @@ function OverviewContent({ day, reloadDay, children }: Props) {
                         </p>
                     ) : tables?.length ? (
                         <>
+                            <div
+                                className="occupancy-summary"
+                                data-reveal-group
+                            >
+                                <div
+                                    className="occupancy-ring"
+                                    style={
+                                        {
+                                            "--occupancy-target": occupancy,
+                                        } as CSSProperties
+                                    }
+                                    role="img"
+                                    aria-label={`${occupied} trên ${tables.length} bàn đang phục vụ, ${occupancy}%`}
+                                >
+                                    <strong aria-hidden="true">
+                                        {occupancy}%
+                                    </strong>
+                                </div>
+                                <div>
+                                    <strong>{occupied} bàn đang phục vụ</strong>
+                                    <p>
+                                        {tables.length - (occupied ?? 0)} bàn
+                                        trống
+                                    </p>
+                                </div>
+                            </div>
                             <div className={s.legend}>
                                 <span>
                                     <i className={s.freeDot} />
@@ -355,11 +384,13 @@ function Metric({
     value,
     note,
     icon: Icon,
+    numeric = null,
 }: {
     label: string;
     value: string;
     note: string;
     icon: LucideIcon;
+    numeric?: number | null;
 }) {
     return (
         <div className={s.metric}>
@@ -367,7 +398,13 @@ function Metric({
                 <span>{label}</span>
                 <Icon aria-hidden="true" size={17} />
             </dt>
-            <dd>{value}</dd>
+            <dd>
+                <AnimatedValue
+                    value={numeric}
+                    display={value}
+                    format={currency.format}
+                />
+            </dd>
             <p>{note}</p>
         </div>
     );

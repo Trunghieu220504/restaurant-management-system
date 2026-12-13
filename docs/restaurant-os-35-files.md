@@ -1,0 +1,43 @@
+# Restaurant OS 3.5 File Inventory
+
+Branch: `feature/restaurant-os-35-experience`. Paths below are the frontend implementation, tests, design documentation and curated evidence changed in this task. No backend/API schema, package manifest or CI workflow changes. No application file was deleted.
+
+- `design-system/restaurant-os-35/MASTER.md`
+- `docs/restaurant-os-35-audit.md`
+- `docs/restaurant-os-35-files.md`
+- `docs/reviews/assets/restaurant-os-35/admin-light.png`
+- `docs/reviews/assets/restaurant-os-35/bar-dark.png`
+- `docs/reviews/assets/restaurant-os-35/before-guest-cart.png`
+- `docs/reviews/assets/restaurant-os-35/before-guest-menu.png`
+- `docs/reviews/assets/restaurant-os-35/before-kitchen.png`
+- `docs/reviews/assets/restaurant-os-35/before-manager.png`
+- `docs/reviews/assets/restaurant-os-35/guest-cart-sheet.png`
+- `docs/reviews/assets/restaurant-os-35/guest-menu-dark.png`
+- `docs/reviews/assets/restaurant-os-35/guest-menu-mobile.png`
+- `docs/reviews/assets/restaurant-os-35/kitchen-light.png`
+- `docs/reviews/assets/restaurant-os-35/kitchen-mobile-dark.png`
+- `docs/reviews/assets/restaurant-os-35/manager-light.png`
+- `docs/reviews/assets/restaurant-os-35/pos-desktop.png`
+- `docs/reviews/assets/restaurant-os-35/pos-mobile.png`
+- `docs/reviews/assets/restaurant-os-35/staff-light.png`
+- `web/e2e-production/responsive-layout.spec.ts`
+- `web/e2e-production/uat-sales-day.spec.ts`
+- `web/e2e-production/week-five.spec.ts`
+- `web/public/fonts/Inter-LICENSE.txt`
+- `web/public/fonts/InterVariable.woff2`
+- `web/src/app/experience.css`
+- `web/src/app/layout.tsx`
+- `web/src/components/app-shell.tsx`
+- `web/src/components/workspace-appearance.tsx`
+- `web/src/components/workspace-motion.test.tsx`
+- `web/src/components/workspace-motion.tsx`
+- `web/src/features/guest/floating-cart.tsx`
+- `web/src/features/guest/guest-atelier.css`
+- `web/src/features/guest/guest-checkout.tsx`
+- `web/src/features/guest/guest-menu.tsx`
+- `web/src/features/guest/guest-order-history.tsx`
+- `web/src/features/management/report-charts.tsx`
+- `web/src/features/management/restaurant-overview.tsx`
+- `web/src/features/orders/order-composer.tsx`
+- `web/src/lib/auth/workspace-navigation.test.ts`
+- `web/src/lib/auth/workspace-navigation.ts`

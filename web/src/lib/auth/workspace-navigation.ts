@@ -1,7 +1,7 @@
 import { canAccess } from "./route-permissions";
 
 type Can = (permission: string) => boolean;
-export type WorkspaceRole = "manager" | "staff" | "kitchen" | "bar";
+export type WorkspaceRole = "manager" | "staff" | "kitchen" | "bar" | "admin";
 export type WorkspaceLink = {
     label: string;
     href: string;
@@ -28,21 +28,24 @@ export function workspaceRole(
     if (
         roles.includes("Manager") ||
         can("salesday.manage") ||
-        can("reporting.read") ||
-        can("identity.accounts.manage")
+        can("reporting.read")
     )
         return "manager";
+    if (roles.includes("Admin") || can("identity.accounts.manage"))
+        return "admin";
     if (can("fulfillment.kitchen.process")) return "kitchen";
     if (can("fulfillment.bar.process")) return "bar";
     return "staff";
 }
 export const workspaceNames: Record<WorkspaceRole, string> = {
+    admin: "Quản trị viên",
     manager: "Quản lý",
     staff: "Nhân viên",
     kitchen: "Trạm bếp",
     bar: "Trạm Bar",
 };
 export const workspaceDescriptions: Record<WorkspaceRole, string> = {
+    admin: "Tài khoản và phân quyền",
     manager: "Điều hành nhà hàng",
     staff: "Không gian phục vụ",
     kitchen: "Chế biến món ăn",
@@ -59,7 +62,7 @@ export function workspaceNavigation(role: WorkspaceRole, can: Can) {
     ) => {
         if (allowed) links.push({ label, href, icon });
     };
-    if (role === "manager") {
+    if (role === "manager" || role === "admin") {
         add(
             "Tổng quan",
             "/",
@@ -89,7 +92,7 @@ export function workspaceNavigation(role: WorkspaceRole, can: Can) {
         add("Hết món", "/availability", "menu");
     else add("Thực đơn", "/menu", "menu");
     add(role === "manager" ? "Kho" : "Kiểm kê", "/inventory", "inventory");
-    if (role === "manager") {
+    if (role === "manager" || role === "admin") {
         add("Duyệt ngoại lệ", "/exceptions", "exceptions");
         add("Báo cáo", "/reports", "reports");
         add("Tài khoản", "/staff", "accounts");
@@ -105,16 +108,18 @@ export function workspaceNavigation(role: WorkspaceRole, can: Can) {
     }
     add("Thêm", "/more", "more");
     const primary =
-        role === "manager"
-            ? ["/", "/tables", "/orders", "/reports", "/more"]
-            : role === "staff"
-              ? ["/tables", "/orders", "/service", "/menu", "/more"]
-              : [
-                    role === "kitchen" ? "/kitchen" : "/bar",
-                    "/availability",
-                    "/inventory",
-                    "/more",
-                ];
+        role === "admin"
+            ? ["/staff", "/more"]
+            : role === "manager"
+              ? ["/", "/tables", "/orders", "/reports", "/more"]
+              : role === "staff"
+                ? ["/tables", "/orders", "/service", "/menu", "/more"]
+                : [
+                      role === "kitchen" ? "/kitchen" : "/bar",
+                      "/availability",
+                      "/inventory",
+                      "/more",
+                  ];
     return {
         links,
         mobile: primary.flatMap((href) =>

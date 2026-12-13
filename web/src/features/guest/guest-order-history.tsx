@@ -78,7 +78,7 @@ export function GuestOrderHistory({
                                 </time>
                             </small>
                         </div>
-                        <span className="qr-state">
+                        <span className="qr-state" data-state={batch.status}>
                             {guestOrderStatuses[batch.status] ?? batch.status}
                         </span>
                     </header>
@@ -102,7 +102,10 @@ export function GuestOrderHistory({
                                 </small>
                                 {item.note && <p>{item.note}</p>}
                                 <div className="qr-between">
-                                    <span className="qr-state">
+                                    <span
+                                        className="qr-state"
+                                        data-state={item.status}
+                                    >
                                         {guestOrderStatuses[item.status] ??
                                             item.status}
                                     </span>

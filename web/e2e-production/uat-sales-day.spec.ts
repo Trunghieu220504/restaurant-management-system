@@ -16,13 +16,13 @@ test("QR restores a draft, tracks preparation and purges the draft when access i
         .getByRole("button", { name: "Chọn", exact: true })
         .first()
         .click();
-    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    await page.getByRole("button", { name: "Giỏ hàng", exact: true }).click();
     await page.getByRole("button", { name: /Tùy chọn/ }).click();
     await page.getByRole("textbox", { name: /Ghi chú/ }).fill("Ít đá");
     await page.getByRole("button", { name: /Lưu thay đổi/ }).click();
     await expect(page.getByText("Ít đá")).toBeVisible();
     await page.reload();
-    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    await page.getByRole("button", { name: "Giỏ hàng", exact: true }).click();
     await expect(page.getByText("Ít đá")).toBeVisible();
     await page.route("**/guest-access/session", (r) => r.abort());
     await page.clock.fastForward(16000);

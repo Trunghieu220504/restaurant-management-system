@@ -77,6 +77,13 @@ test("QR menu uses multiple columns on laptop and keeps the cart on resize", asy
     await page.goto("/guest/T04#j=first");
     const dishes = page.getByRole("article");
     await expect(dishes.nth(1)).toBeVisible();
+    await page.waitForFunction(
+        () =>
+            !document
+                .querySelector(".qr-grid")
+                ?.getAnimations({ subtree: true })
+                .some((animation) => animation.playState === "running"),
+    );
     const first = await dishes.first().boundingBox(),
         second = await dishes.nth(1).boundingBox();
     expect(second!.x).toBeGreaterThan(first!.x);
@@ -92,7 +99,7 @@ test("QR menu uses multiple columns on laptop and keeps the cart on resize", asy
     });
     await expect(page.locator(".qr-categories")).toBeVisible();
     expect((await page.locator(".qr-head").boundingBox())!.y).toBe(28);
-    await page.getByRole("button", { name: "Giỏ hàng" }).click();
+    await page.getByRole("button", { name: "Giỏ hàng", exact: true }).click();
     const submit = page.getByRole("button", { name: "Xác nhận đặt món" });
     await expect(submit).toBeInViewport();
     expect(
