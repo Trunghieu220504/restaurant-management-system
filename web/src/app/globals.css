@@ -22,19 +22,19 @@
 }
 
 :root {
-    --restaurant-gold: #e5b370;
+    --restaurant-gold: #237347;
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
-    --background: #e7f0eb;
-    --foreground: #132c24;
-    --primary: #174b3b;
+    --background: #ffffff;
+    --foreground: #182c28;
+    --primary: #176a45;
     --primary-foreground: #ffffff;
     --muted: #dce9e1;
     --muted-foreground: #435e52;
     --border: #bfd2c6;
-    --card: #f4f8f5;
+    --card: #ffffff;
     --card-foreground: var(--foreground);
     --surface-raised: #fff;
     --surface-hover: #e0eee5;
@@ -183,6 +183,18 @@ aside.app-sidebar {
 }
 
 /* Shared operational workspace surfaces. */
+:root {
+    --background: #ffffff;
+    --foreground: #1c3327;
+    --muted: #f0f5f1;
+    --muted-foreground: #54685a;
+    --border: #dde7df;
+    --card-foreground: #1c3327;
+}
+body {
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    line-height: 1.55;
+}
 button,
 summary {
     cursor: pointer;
@@ -191,37 +203,38 @@ button:disabled {
     cursor: not-allowed;
 }
 .app-sidebar {
-    background: var(--sidebar);
-    color: var(--sidebar-foreground);
-    border-color: var(--sidebar);
+    background: #ffffff;
+    color: #1c3327;
+    border-color: var(--border);
 }
 .app-sidebar a {
-    color: var(--sidebar-foreground);
+    color: #54685a;
 }
 .app-sidebar nav a {
     min-height: 48px;
-    border-radius: 9px;
+    border-radius: 8px;
 }
 .app-sidebar nav a:hover {
-    background: #ffffff12;
-    color: #fff;
+    background: #f0f7f2;
+    color: #176a45;
 }
 .app-sidebar nav a[aria-current="page"] {
-    background: var(--muted);
-    color: var(--primary);
+    background: transparent;
+    color: #164c31;
+    box-shadow: none;
 }
 .app-sidebar :where(.border-b, .border-t) {
-    border-color: #ffffff24;
+    border-color: var(--border);
 }
 .app-sidebar [data-slot="button"] {
-    color: #e4f3f0;
+    color: #54685a;
 }
 .app-sidebar [data-slot="button"]:hover {
-    background: #ffffff18;
+    background: #f0f7f2;
 }
 .app-sidebar a:focus-visible,
 .app-sidebar button:focus-visible {
-    outline-color: #c0f2df;
+    outline-color: #237347;
 }
 .app-header {
     background: var(--background);
@@ -263,9 +276,13 @@ button:disabled {
     padding-block: 28px 40px;
 }
 .app-content h1 {
-    font-size: 1.85rem;
+    font-size: 28px;
     font-weight: 750;
+    letter-spacing: 0;
     line-height: 1.25;
+}
+.app-content h2 {
+    letter-spacing: 0;
 }
 .app-content
     :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {

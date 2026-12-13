@@ -292,7 +292,7 @@ for (const [label, permissions, path] of [
     ["manager", ["salesday.manage"], "/"],
     ["staff", ["seating.sessions.manage", "sales.orders.manage"], "/tables"],
     ["kitchen", ["fulfillment.kitchen.process"], "/kitchen"],
-    ["bar", ["fulfillment.bar.process"], "/kitchen"],
+    ["bar", ["fulfillment.bar.process"], "/bar"],
     ["admin", ["identity.accounts.manage", "identity.roles.manage"], "/staff"],
 ] as const) {
     test(`login routes ${label} from API permissions and supports password visibility`, async ({
@@ -983,8 +983,8 @@ test("kitchen board shows all desktop stages, stacks tickets, and never offers d
         page.getByRole("heading", { name: "Trạm bếp", exact: true }),
     ).toBeVisible();
     await expect(
-        page.getByRole("button", { name: "Sẵn sàng 2", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+        page.getByRole("region", { name: "Sẵn sàng", exact: true }),
+    ).toHaveAttribute("data-selected", "true");
     await expect(
         page.getByRole("button", { name: "Giao món", exact: true }),
     ).toHaveCount(0);
@@ -1003,6 +1003,7 @@ test("kitchen board shows all desktop stages, stacks tickets, and never offers d
     await expect(
         page.getByRole("region", { name: "Đang làm", exact: true }),
     ).toBeVisible();
+    await page.setViewportSize({ width: 1024, height: 900 });
     await page.getByRole("button", { name: "Mới 0", exact: true }).click();
     await expect(
         page
@@ -1055,8 +1056,8 @@ test("bar only starts one ticket after acknowledgement and has no finance contro
         .first()
         .click();
     await expect(
-        page.getByRole("button", { name: "Đang làm 1", exact: true }),
-    ).toBeVisible();
+        page.locator('.station-stats [data-status="DANG_LAM"] dd'),
+    ).toHaveText("1");
     await expect(
         page.getByRole("button", { name: "Bắt đầu", exact: true }),
     ).toHaveCount(1);
@@ -1148,10 +1149,11 @@ test("manager overview handles checklist errors without inventing zeros", async 
     await expect(page.getByRole("main").getByRole("alert")).toContainText(
         "Máy chủ chưa xử lý được yêu cầu",
     );
-    await expect(page.locator("dd")).toHaveCount(0);
+    const checklist = page.getByRole("region", { name: "Việc cần xử lý" });
+    await expect(checklist.locator("dd")).toHaveCount(0);
     failed = false;
     await page.getByRole("button", { name: "Thử lại", exact: true }).click();
-    await expect(page.locator("dd").first()).toHaveText("5");
+    await expect(checklist.locator("dd").first()).toHaveText("5");
     await expect(
         page
             .getByRole("region", { name: "Việc cần xử lý" })

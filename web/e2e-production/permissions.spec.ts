@@ -58,10 +58,12 @@ test("granted menu/report permissions allow routes; revocation hides menu and bl
         }),
     );
     await page.goto("/more");
-    await expect(page.locator('a[href="/reports"]').last()).toBeVisible();
+    await expect(
+        page.getByRole("main").locator('a[href="/reports"]'),
+    ).toBeVisible();
     await expect(page.locator('a[href="/menu"]').first()).toBeVisible();
     await expect(page.locator('a[href="/inventory"]')).toHaveCount(0);
-    await page.locator('a[href="/reports"]').last().click();
+    await page.getByRole("main").locator('a[href="/reports"]').click();
     await expect(page).toHaveURL(/\/reports$/);
     await expect(
         page.getByRole("heading", { name: "Báo cáo kinh doanh", exact: true }),
@@ -103,16 +105,14 @@ test("MVP navigation omits retired prototype pages and preserves mobile access",
 
     await page.goto("/");
     await expect(
-        page.getByRole("heading", { name: "Không gian làm việc" }),
+        page.getByRole("heading", { name: "Tổng quan nhà hàng" }),
     ).toBeVisible();
-    const workspace = page.getByRole("region", { name: "Công việc của tôi" });
-    await expect(workspace.getByRole("link")).toHaveAttribute(
-        "href",
-        "/tables",
-    );
-    const shortcuts = page.getByRole("navigation", { name: "Truy cập nhanh" });
+    const shortcuts = page.getByRole("navigation", {
+        name: "Điều hướng chính",
+        exact: true,
+    });
     await expect(
-        shortcuts.getByRole("link", { name: "Bếp và Bar" }),
+        shortcuts.getByRole("link", { name: "Trạm bếp" }),
     ).toBeVisible();
     await expect(shortcuts.getByRole("link", { name: "Đơn hàng" })).toHaveCount(
         0,
@@ -122,7 +122,9 @@ test("MVP navigation omits retired prototype pages and preserves mobile access",
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(shortcuts).toBeVisible();
+    await expect(
+        page.getByRole("heading", { name: "Tổng quan nhà hàng" }),
+    ).toBeVisible();
     await page
         .getByRole("navigation", {
             name: "Thanh điều hướng đáy màn hình di động",

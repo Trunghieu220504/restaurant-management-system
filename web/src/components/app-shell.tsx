@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+    ViewTransition,
+    type ReactNode,
+} from "react";
 import {
     BarChart2,
     Boxes,
@@ -18,6 +24,10 @@ import {
     Package,
     ReceiptText,
     UsersRound,
+    CupSoda,
+    Truck,
+    ShieldCheck,
+    ChevronRight,
     X,
     type LucideIcon,
 } from "lucide-react";
@@ -31,6 +41,43 @@ import { displayDate } from "@/lib/vietnam-date";
 import { SALES_DAY_CHANGED, type BusinessDay } from "@/features/sales-day/api";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+    WorkspaceAppearanceControls,
+    WorkspaceAppearanceSync,
+} from "./workspace-appearance";
+import {
+    workspaceDescriptions,
+    workspaceNames,
+    workspaceNavigation,
+    workspaceRole,
+    type WorkspaceLink,
+} from "@/lib/auth/workspace-navigation";
+
+const workspaceIcons = {
+    overview: LayoutDashboard,
+    day: CalendarDays,
+    tables: LayoutGrid,
+    orders: ReceiptText,
+    menu: Boxes,
+    inventory: Package,
+    exceptions: ShieldCheck,
+    reports: BarChart2,
+    accounts: UsersRound,
+    kitchen: ChefHat,
+    bar: CupSoda,
+    service: Truck,
+    more: MoreHorizontal,
+};
+function WorkspaceIcon({
+    name,
+    className,
+}: {
+    name: WorkspaceLink["icon"];
+    className: string;
+}) {
+    const Icon = workspaceIcons[name];
+    return <Icon aria-hidden="true" className={className} />;
+}
 
 type NavTab = { label: string; href: string; icon: LucideIcon };
 export const primaryTabs: readonly NavTab[] = [
@@ -48,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const menuButton = useRef<HTMLButtonElement>(null);
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [expanded, setExpanded] = useState(false);
+    const [expanded, setExpanded] = useState(true);
     const [day, setDay] = useState<{
         status: string;
         businessDate: string;
@@ -83,54 +130,24 @@ export function AppShell({ children }: { children: ReactNode }) {
         setSidebarOpen(false);
         menuButton.current?.focus();
     }
-    const manager = can("salesday.manage") || can("reporting.read");
-    const kitchen = canAccess("/kitchen", can);
-    const kitchenLabel =
-        can("fulfillment.kitchen.process") && can("fulfillment.bar.process")
-            ? "Bếp và Bar"
-            : can("fulfillment.bar.process")
-              ? "Trạm Bar"
-              : "Trạm bếp";
-    const visible = primaryTabs.filter((tab) => canAccess(tab.href, can));
-    const tabs: NavTab[] = [
-        ...(manager
-            ? [{ label: "Tổng quan", href: "/", icon: LayoutDashboard }]
-            : []),
-        ...visible.filter((tab) => tab.href !== "/more"),
-        ...(kitchen
-            ? [{ label: kitchenLabel, href: "/kitchen", icon: ChefHat }]
-            : []),
-        ...(manager
-            ? [{ label: "Ngày bán", href: "/sales-day", icon: CalendarDays }]
-            : []),
-        ...(canAccess("/reports", can)
-            ? [{ label: "Báo cáo", href: "/reports", icon: BarChart2 }]
-            : []),
-        ...(canAccess("/staff", can)
-            ? [{ label: "Tài khoản", href: "/staff", icon: UsersRound }]
-            : []),
-        ...visible.filter((tab) => tab.href === "/more"),
-    ];
-    const mobileTabs =
-        kitchen && !canAccess("/orders", can)
-            ? [
-                  tabs.find((tab) => tab.href === "/kitchen")!,
-                  ...visible.filter(
-                      (tab) => tab.href === "/menu" || tab.href === "/more",
-                  ),
-              ]
-            : can("identity.accounts.manage") && !canAccess("/orders", can)
-              ? [tabs.find((tab) => tab.href === "/staff")!, ...visible]
-              : visible;
+    const role = workspaceRole(user?.roles ?? [], can);
+    const navigationPath =
+        pathname === "/kitchen" && role === "bar" ? "/bar" : pathname;
+    const { links: tabs, mobile: mobileTabs } = workspaceNavigation(role, can);
+    const currentTab = tabs.find(
+        (tab) =>
+            navigationPath === tab.href ||
+            (tab.href !== "/" && navigationPath.startsWith(tab.href + "/")),
+    );
     const nav = (mobile = false) => (
         <nav
             aria-label={mobile ? "Menu di động" : "Điều hướng chính"}
             className="grid content-start gap-1 p-3"
         >
-            {tabs.map(({ label, href, icon: Icon }) => {
+            {tabs.map(({ label, href, icon }) => {
                 const active =
-                    pathname === href ||
-                    (href !== "/" && pathname.startsWith(href + "/"));
+                    navigationPath === href ||
+                    (href !== "/" && navigationPath.startsWith(href + "/"));
                 return (
                     <Link
                         key={href}
@@ -138,16 +155,42 @@ export function AppShell({ children }: { children: ReactNode }) {
                         aria-label={label}
                         title={label}
                         aria-current={active ? "page" : undefined}
+                        transitionTypes={["workspace-nav"]}
                         onClick={mobile ? closeMenu : undefined}
                         className={cn(
-                            "flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                            "relative isolate flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                             active
                                 ? "bg-primary/10 text-primary"
                                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
                         )}
                     >
-                        <Icon aria-hidden="true" className="size-4 shrink-0" />
+                        {active && (
+                            <ViewTransition
+                                name={
+                                    mobile
+                                        ? "mobile-nav-indicator"
+                                        : "desktop-nav-indicator"
+                                }
+                                default="none"
+                                share="nav-indicator"
+                            >
+                                <span
+                                    className="nav-active-indicator"
+                                    aria-hidden="true"
+                                />
+                            </ViewTransition>
+                        )}
+                        <WorkspaceIcon
+                            name={icon}
+                            className="size-4 shrink-0"
+                        />
                         <span>{label}</span>
+                        {active && (
+                            <ChevronRight
+                                aria-hidden="true"
+                                className="nav-chevron size-3.5"
+                            />
+                        )}
                     </Link>
                 );
             })}
@@ -160,7 +203,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="Restaurant OS"
         >
             <RestaurantLogo />
-            <span>Restaurant OS</span>
+            <span className="brand-copy">
+                Restaurant OS<small>Vận hành nhà hàng</small>
+            </span>
         </Link>
     );
     const account = (
@@ -170,6 +215,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="sidebar-user block truncate px-3 py-2 text-sm font-semibold"
             >
                 {user?.userName ?? "Tài khoản"}
+                <small className="workspace-account-role">
+                    {workspaceNames[role]}
+                </small>
             </Link>
             <Button
                 variant="ghost"
@@ -185,9 +233,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
     return (
         <div
-            className="app-shell min-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] pb-20 md:grid md:pb-0"
+            data-workspace-role={role}
             data-nav-expanded={expanded}
+            className="min-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] pb-20 md:grid app-shell md:grid-cols-[14rem_minmax(0,1fr)] md:pb-0"
         >
+            <WorkspaceAppearanceSync />
             <a
                 href="#staff-content"
                 className="sr-only focus:not-sr-only focus:fixed focus:left-[calc(.5rem+var(--safe-left))] focus:top-[calc(.5rem+var(--safe-top))] focus:z-[60] focus:bg-card focus:p-3"
@@ -196,6 +246,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </a>
             <aside className="app-sidebar sticky hidden flex-col md:flex">
                 {brand}
+                <p className="workspace-nav-caption">
+                    {workspaceDescriptions[role]}
+                </p>
                 {nav()}
                 {account}
             </aside>
@@ -256,7 +309,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </dialog>
             <div className="min-w-0">
                 <header className="app-header sticky z-20 flex min-h-16 items-center justify-between gap-3 border-b bg-card px-3 sm:px-6">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="header-location">
                         <Button
                             variant="ghost"
                             size="icon"
@@ -296,71 +349,98 @@ export function AppShell({ children }: { children: ReactNode }) {
                         >
                             <Menu aria-hidden="true" size={20} />
                         </Button>
-                        <Link
-                            href="/sales-day"
-                            className="min-w-0 text-xs text-muted-foreground"
-                        >
-                            {day?.businessDate ? (
-                                <>
-                                    <span className="hidden sm:inline">
-                                        Ngày bán{" "}
-                                    </span>
-                                    {displayDate(day.businessDate)}
-                                </>
-                            ) : (
-                                "Chưa mở ngày bán"
-                            )}
-                            {day?.status && (
-                                <span className="ml-2 inline-block rounded bg-success-bg px-2 py-1 font-semibold text-success">
-                                    {day.status === "DANG_BAN"
-                                        ? "Đang bán"
-                                        : day.status === "CHO_CHOT"
-                                          ? "Chờ chốt"
-                                          : "Đã chốt"}
-                                </span>
-                            )}
-                        </Link>
+                        <div className="workspace-crumb">
+                            <span>{workspaceNames[role]}</span>
+                            <ChevronRight aria-hidden="true" size={14} />
+                            <strong>{currentTab?.label ?? "Tài khoản"}</strong>
+                        </div>
                     </div>
                     <Link
-                        href="/profile"
-                        className="account-link min-w-0 max-w-[45%] text-sm font-semibold"
+                        href="/sales-day"
+                        className="staff-day-link min-w-0 text-xs text-muted-foreground"
                     >
-                        <span
-                            className="account-avatar shrink-0"
-                            aria-hidden="true"
-                        >
-                            {user?.userName.slice(0, 2).toUpperCase() ?? "OS"}
-                        </span>
-                        <span className="truncate" title={user?.userName}>
-                            {user?.userName ?? "Tài khoản"}
-                        </span>
+                        {day?.businessDate ? (
+                            <>
+                                <span className="hidden sm:inline">
+                                    Ngày bán{" "}
+                                </span>
+                                {displayDate(day.businessDate)}
+                            </>
+                        ) : (
+                            "Chưa mở ngày bán"
+                        )}
+                        {day?.status && (
+                            <span className="ml-2 inline-block rounded bg-success-bg px-2 py-1 font-semibold text-success">
+                                {day.status === "DANG_BAN"
+                                    ? "Đang bán"
+                                    : day.status === "CHO_CHOT"
+                                      ? "Chờ chốt"
+                                      : "Đã chốt"}
+                            </span>
+                        )}
                     </Link>
+                    <div className="header-user">
+                        <WorkspaceAppearanceControls />
+                        <Link
+                            href="/profile"
+                            aria-label={`Tài khoản ${user?.userName ?? "nhân viên"}`}
+                            className="account-link min-w-0 max-w-[45%] text-sm font-semibold"
+                        >
+                            <span
+                                className="account-avatar shrink-0"
+                                aria-hidden="true"
+                            >
+                                {user?.userName.slice(0, 2).toUpperCase() ??
+                                    "OS"}
+                            </span>
+                            <span className="truncate" title={user?.userName}>
+                                {user?.userName ?? "Tài khoản"}
+                            </span>
+                        </Link>
+                    </div>
                 </header>
                 <main
                     id="staff-content"
                     tabIndex={-1}
                     className="app-content mx-auto w-full max-w-[1600px] p-3 sm:p-5 lg:p-6"
                 >
-                    {canAccess(pathname, can) ? children : <Forbidden />}
+                    <ViewTransition
+                        default="none"
+                        update={{
+                            "workspace-nav": "workspace-fade",
+                            default: "none",
+                        }}
+                    >
+                        <div className="workspace-route">
+                            {canAccess(pathname, can) ? (
+                                children
+                            ) : (
+                                <Forbidden />
+                            )}
+                        </div>
+                    </ViewTransition>
                 </main>
             </div>
             <nav
                 aria-label="Thanh điều hướng đáy màn hình di động"
                 className="app-bottom-nav fixed bottom-0 z-30 flex gap-1 border-t bg-card px-1 pt-2 md:hidden"
             >
-                {mobileTabs.map(({ label, href, icon: Icon }) => (
+                {mobileTabs.map(({ label, href, icon }) => (
                     <Link
                         key={href}
                         href={href}
-                        aria-current={pathname === href ? "page" : undefined}
+                        transitionTypes={["workspace-nav"]}
+                        aria-current={
+                            navigationPath === href ? "page" : undefined
+                        }
                         className={cn(
                             "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-xs",
-                            pathname === href
+                            navigationPath === href
                                 ? "bg-primary/10 font-semibold text-primary"
                                 : "text-muted-foreground",
                         )}
                     >
-                        <Icon aria-hidden="true" className="size-5" />
+                        <WorkspaceIcon name={icon} className="size-5" />
                         <span className="break-words">{label}</span>
                     </Link>
                 ))}

@@ -114,6 +114,9 @@ export function SeatingEditor({
     return (
         <dialog
             ref={dialogRef}
+            data-workspace-drawer={
+                action.kind !== "confirm" ? "true" : undefined
+            }
             aria-labelledby={titleId}
             className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border bg-card p-5 text-card-foreground shadow-xl backdrop:bg-black/50"
             onCancel={(event) => {

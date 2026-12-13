@@ -1,7 +1,23 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+    startTransition,
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+    ViewTransition,
+} from "react";
 import { Button } from "@/components/ui/button";
-import { Check, RefreshCw, Volume2, VolumeX } from "lucide-react";
+import {
+    Check,
+    ChefHat,
+    CupSoda,
+    RefreshCw,
+    TriangleAlert,
+    Volume2,
+    VolumeX,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WaitingTimer } from "@/components/ops/controls";
 import { authFetch } from "@/lib/auth/auth-client";
@@ -38,11 +54,17 @@ export function KitchenLive({
     permissions,
     orderCode,
     orderId,
+    fixedStation,
+    onReportTicket,
 }: {
     permissions: readonly string[];
     orderCode?: string;
     orderId?: number;
+    fixedStation?: "BEP" | "BAR";
+    onReportTicket?: (ticket: FulfillmentTicket) => void;
 }) {
+    const motionScope = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+    const [hasSnapshot, setHasSnapshot] = useState(false);
     const canServe = permissions.includes("fulfillment.portions.serve");
     const servingOnly =
         canServe && !permissions.some((value) => value.endsWith(".process"));
@@ -50,15 +72,16 @@ export function KitchenLive({
     const stationKey = ["BEP", "BAR"]
         .filter(
             (station) =>
-                canServe ||
-                permissions.includes(
-                    station === "BEP"
-                        ? "fulfillment.kitchen.process"
-                        : "fulfillment.bar.process",
-                ),
+                (!fixedStation || station === fixedStation) &&
+                (canServe ||
+                    permissions.includes(
+                        station === "BEP"
+                            ? "fulfillment.kitchen.process"
+                            : "fulfillment.bar.process",
+                    )),
         )
         .join(",");
-    const [station, setStation] = useState("all");
+    const [station, setStation] = useState<string>(fixedStation ?? "all");
     const [selectedStatus, selectStatus] = useState<string | null>(null);
     const [tickets, setTickets] = useState<FulfillmentTicket[]>([]);
     const [connection, setConnection] = useState<ConnectionState>("offline");
@@ -166,6 +189,7 @@ export function KitchenLive({
         };
         const applySnapshot = (rows: FulfillmentTicket[]) => {
             if (!active) return;
+            setHasSnapshot(true);
             const statuses = servingOnly
                 ? ["SAN_SANG"]
                 : ["MOI", "DANG_LAM", "SAN_SANG"];
@@ -222,19 +246,22 @@ export function KitchenLive({
                 if (value <= (versions.get(String(row.id)) ?? BigInt(-1)))
                     return;
                 remember(row.id, row.version);
-                setTickets((current) =>
-                    !visible(row)
-                        ? current.filter(
-                              (item) => String(item.id) !== String(row.id),
-                          )
-                        : [
-                              ...current.filter(
+                startTransition(() =>
+                    setTickets((current) =>
+                        !visible(row)
+                            ? current.filter(
                                   (item) => String(item.id) !== String(row.id),
+                              )
+                            : [
+                                  ...current.filter(
+                                      (item) =>
+                                          String(item.id) !== String(row.id),
+                                  ),
+                                  row,
+                              ].sort((a, b) =>
+                                  a.createdAt.localeCompare(b.createdAt),
                               ),
-                              row,
-                          ].sort((a, b) =>
-                              a.createdAt.localeCompare(b.createdAt),
-                          ),
+                    ),
                 );
                 if (
                     audible &&
@@ -313,13 +340,15 @@ export function KitchenLive({
             if (latest < (appliedVersions.current.get(id) ?? BigInt(-1)))
                 return;
             appliedVersions.current.set(id, latest);
-            setTickets((current) =>
-                terminal(updated.status) &&
-                !(showDelivered && updated.status === "DA_GIAO")
-                    ? current.filter((row) => String(row.id) !== id)
-                    : current.map((row) =>
-                          String(row.id) === id ? updated : row,
-                      ),
+            startTransition(() =>
+                setTickets((current) =>
+                    terminal(updated.status) &&
+                    !(showDelivered && updated.status === "DA_GIAO")
+                        ? current.filter((row) => String(row.id) !== id)
+                        : current.map((row) =>
+                              String(row.id) === id ? updated : row,
+                          ),
+                ),
             );
             if (updated.status === "DA_GIAO")
                 setNotice(
@@ -377,12 +406,19 @@ export function KitchenLive({
             className="kitchen-workspace space-y-4"
             aria-label={servingOnly ? "Món chờ giao" : "Hàng đợi bếp và bar"}
         >
-            <header className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h2 className="text-xl font-semibold">
-                        {servingOnly ? "Món chờ giao" : stationTitle}
-                    </h2>
-                    {(servingOnly || connection !== "live") && (
+            <header className="station-band flex flex-wrap items-center justify-between gap-3">
+                <div className="station-identity">
+                    <span className="station-symbol" aria-hidden="true">
+                        {stationKey === "BAR" ? (
+                            <CupSoda size={30} />
+                        ) : (
+                            <ChefHat size={30} />
+                        )}
+                    </span>
+                    <div>
+                        <h2 className="text-xl font-semibold">
+                            {servingOnly ? "Món chờ giao" : stationTitle}
+                        </h2>
                         <p role="status">
                             {connection === "live"
                                 ? "Đã kết nối thời gian thực"
@@ -390,7 +426,7 @@ export function KitchenLive({
                                   ? "Đang đồng bộ…"
                                   : "Đang kết nối lại…"}
                         </p>
-                    )}
+                    </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button
@@ -421,6 +457,22 @@ export function KitchenLive({
                     </Button>
                 </div>
             </header>
+            {!servingOnly && (
+                <dl className="station-stats" aria-label="Tiến độ chế biến">
+                    {columns.map(([status, label]) => (
+                        <div key={status} data-status={status}>
+                            <dt>{label}</dt>
+                            <dd>
+                                {hasSnapshot
+                                    ? scopedTickets.filter(
+                                          (ticket) => ticket.status === status,
+                                      ).length
+                                    : "—"}
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
+            )}
             {notice && (
                 <p role="status" className="rounded bg-emerald-50 p-3">
                     {notice}
@@ -445,7 +497,7 @@ export function KitchenLive({
                     {commandError}
                 </p>
             )}
-            {stationKey.includes(",") && (
+            {!fixedStation && stationKey.includes(",") && (
                 <label>
                     Trạm
                     <select
@@ -521,59 +573,105 @@ export function KitchenLive({
                                 .map((ticket) => {
                                     const action = actionFor(ticket);
                                     return (
-                                        <li
+                                        <ViewTransition
                                             key={String(ticket.id)}
-                                            className="kds-ticket"
+                                            name={`ticket-${motionScope}-${ticket.station}-${ticket.id}`}
+                                            default="none"
+                                            share="ticket-move"
+                                            enter="ticket-enter"
+                                            exit="ticket-exit"
                                         >
-                                            <strong>
-                                                Phiếu #{ticket.id} ·{" "}
-                                                {ticket.station === "BEP"
-                                                    ? "Bếp"
-                                                    : "Bar"}
-                                            </strong>
-                                            <p className="font-semibold">
-                                                {ticket.dishName ??
-                                                    `Phần món #${ticket.portionId}`}
-                                            </p>
-                                            <p>
-                                                {ticket.variantName}{" "}
-                                                {ticket.optionNames?.join(", ")}
-                                            </p>
-                                            {ticket.note && (
-                                                <p>Ghi chú: {ticket.note}</p>
-                                            )}
-                                            <p>{ticket.orderCode}</p>
-                                            <WaitingTimer
-                                                since={ticket.createdAt}
-                                            />
-                                            {action && (
-                                                <Button
-                                                    disabled={
-                                                        busy !== null ||
-                                                        (connection !==
-                                                            "live" &&
-                                                            action.name !==
-                                                                "deliver")
-                                                    }
-                                                    onClick={() =>
-                                                        void transition(ticket)
-                                                    }
-                                                >
-                                                    {busy ===
-                                                    Number(ticket.id) ? (
-                                                        "Đang cập nhật…"
-                                                    ) : (
-                                                        <>
+                                            <li className="kds-ticket">
+                                                <strong>
+                                                    Phiếu #{ticket.id} ·{" "}
+                                                    {ticket.station === "BEP"
+                                                        ? "Bếp"
+                                                        : "Bar"}
+                                                </strong>
+                                                <p className="font-semibold">
+                                                    {ticket.dishName ??
+                                                        `Phần món #${ticket.portionId}`}
+                                                </p>
+                                                <p>
+                                                    {ticket.variantName}{" "}
+                                                    {ticket.optionNames?.join(
+                                                        ", ",
+                                                    )}
+                                                </p>
+                                                {ticket.note && (
+                                                    <p>
+                                                        Ghi chú: {ticket.note}
+                                                    </p>
+                                                )}
+                                                <p>{ticket.orderCode}</p>
+                                                <WaitingTimer
+                                                    since={ticket.createdAt}
+                                                />
+                                                {action && (
+                                                    <Button
+                                                        disabled={
+                                                            busy !== null ||
+                                                            (connection !==
+                                                                "live" &&
+                                                                action.name !==
+                                                                    "deliver")
+                                                        }
+                                                        onClick={() =>
+                                                            void transition(
+                                                                ticket,
+                                                            )
+                                                        }
+                                                    >
+                                                        {busy ===
+                                                        Number(ticket.id) ? (
+                                                            "Đang cập nhật…"
+                                                        ) : (
+                                                            <>
+                                                                <Check
+                                                                    aria-hidden="true"
+                                                                    size={16}
+                                                                />
+                                                                {action.label}
+                                                            </>
+                                                        )}
+                                                    </Button>
+                                                )}
+                                                {onReportTicket &&
+                                                    (ticket.status === "MOI" ||
+                                                        ticket.status ===
+                                                            "DANG_LAM") && (
+                                                        <Button
+                                                            variant="outline"
+                                                            disabled={
+                                                                busy !== null
+                                                            }
+                                                            onClick={() =>
+                                                                onReportTicket(
+                                                                    ticket,
+                                                                )
+                                                            }
+                                                        >
+                                                            <TriangleAlert
+                                                                aria-hidden="true"
+                                                                size={15}
+                                                            />
+                                                            Báo sự cố
+                                                        </Button>
+                                                    )}
+                                                {!action &&
+                                                    ticket.status ===
+                                                        "SAN_SANG" && (
+                                                        <p className="ticket-ready">
                                                             <Check
                                                                 aria-hidden="true"
                                                                 size={16}
                                                             />
-                                                            {action.label}
-                                                        </>
+                                                            Chờ nhân viên nhận
+                                                            món
+                                                        </p>
                                                     )}
-                                                </Button>
-                                            )}
-                                        </li>
+                                            </li>
+                                        </ViewTransition>
                                     );
                                 })}
                         </ul>

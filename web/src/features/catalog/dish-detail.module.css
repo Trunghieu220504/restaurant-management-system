@@ -4,7 +4,7 @@
     max-height: calc(100dvh - 64px);
     margin: auto;
     padding: 0;
-    border: 1px solid #dce5e3;
+    border: 1px solid var(--border);
     border-radius: 16px;
     background: var(--card);
     color: var(--foreground);
@@ -31,7 +31,7 @@
     padding: 18px 26px;
 }
 .header {
-    border-bottom: 1px solid #e6eeeb;
+    border-bottom: 1px solid var(--border);
 }
 .header h2 {
     font-size: 19px;
@@ -43,10 +43,10 @@
     width: 44px;
     height: 44px;
     flex: none;
-    border: 1px solid #e1e9e6;
+    border: 1px solid var(--border);
     border-radius: 9px;
     background: var(--card);
-    color: #52665e;
+    color: var(--muted-foreground);
 }
 .body {
     display: grid;
@@ -59,7 +59,7 @@
     padding: 28px;
 }
 .photo {
-    background: #edf3ee;
+    background: var(--workspace-soft);
     border-radius: 11px;
     overflow: hidden;
 }
@@ -84,17 +84,17 @@
 .meta {
     margin-bottom: 10px;
     font-size: 12px;
-    color: #60736c;
+    color: var(--muted-foreground);
 }
 .name {
     font-size: 28px;
     line-height: 1.25;
     font-weight: 750;
-    letter-spacing: -0.5px;
+    letter-spacing: 0;
 }
 .code {
     margin: 6px 0 14px;
-    color: #687c72;
+    color: var(--muted-foreground);
     font-size: 12px;
 }
 .priceStatus {
@@ -111,14 +111,14 @@
 .status {
     padding: 4px 9px;
     border-radius: 6px;
-    background: #f6f1e7;
-    color: #736247;
+    background: var(--workspace-warning-bg);
+    color: var(--workspace-gold);
     font-size: 12px;
     font-weight: 600;
 }
 .status[data-selling="true"] {
-    color: #166448;
-    background: #edf6f1;
+    color: var(--workspace-accent);
+    background: var(--workspace-accent-soft);
 }
 .section {
     margin-top: 23px;
@@ -143,16 +143,16 @@
     gap: 12px;
     padding: 13px 14px;
     margin-top: 8px;
-    border: 1px solid #dce7e2;
+    border: 1px solid var(--border);
     border-radius: 8px;
-    background: #f7faf8;
+    background: var(--workspace-soft);
     font-size: 14px;
 }
 .variant small {
     display: block;
     margin-top: 4px;
     font-size: 12px;
-    color: #687c72;
+    color: var(--muted-foreground);
 }
 .variant strong {
     color: var(--primary);
@@ -161,21 +161,21 @@
 .empty,
 .optionGroup {
     padding: 13px 14px;
-    border: 1px solid #dce7e2;
+    border: 1px solid var(--border);
     border-radius: 8px;
     font-size: 13px;
     line-height: 1.6;
 }
 .empty {
     border-style: dashed;
-    color: #687c72;
+    color: var(--muted-foreground);
 }
 .optionGroup + .optionGroup {
     margin-top: 8px;
 }
 .optionGroup p {
     margin-top: 4px;
-    color: #60736c;
+    color: var(--muted-foreground);
 }
 .actions {
     display: flex;
@@ -188,13 +188,13 @@
 .variant button {
     min-height: 44px;
     padding: 8px 12px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--card);
     font-size: 13px;
 }
 .footer {
-    border-top: 1px solid #e6eeeb;
+    border-top: 1px solid var(--border);
     padding-bottom: max(18px, env(safe-area-inset-bottom));
 }
 .footer span {
@@ -202,7 +202,7 @@
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: #60736c;
+    color: var(--muted-foreground);
 }
 .primary {
     min-height: 44px;
@@ -225,8 +225,8 @@
     margin-top: 12px;
     padding: 10px 12px;
     border-radius: 8px;
-    background: #fff1f2;
-    color: #9f1239;
+    background: var(--workspace-danger-bg);
+    color: var(--workspace-danger);
 }
 @media (max-width: 600px) {
     .dialog {
@@ -253,7 +253,7 @@
         font-size: 17px;
     }
     .close {
-        background: #f4f7f5;
+        background: var(--workspace-soft);
         border: 0;
     }
     .body {

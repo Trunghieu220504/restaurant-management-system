@@ -39,13 +39,13 @@ test("dashboard switches navigation when the window resizes", async ({
     const moreLabel = sidebar
         .getByRole("link", { name: "Thêm", exact: true })
         .locator("span");
-    await expect(moreLabel).toBeHidden();
-    await expand.press("Enter");
-    await expect(collapse).toHaveAttribute("aria-expanded", "true");
     await expect(moreLabel).toBeVisible();
     await collapse.press("Enter");
     await expect(expand).toHaveAttribute("aria-expanded", "false");
     await expect(moreLabel).toBeHidden();
+    await expand.press("Enter");
+    await expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await expect(moreLabel).toBeVisible();
 
     await page.setViewportSize({ width: 320, height: 640 });
     await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(

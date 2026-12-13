@@ -24,7 +24,7 @@
 .hint,
 .card p,
 .row p {
-    color: #64748b;
+    color: var(--muted-foreground);
 }
 .eyebrow {
     font-size: 11px;
@@ -35,7 +35,7 @@
 .tabs {
     display: flex;
     gap: 8px;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--border);
     margin-bottom: 24px;
     overflow: auto;
 }
@@ -67,7 +67,7 @@
 .card,
 .detail {
     background: var(--card);
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border);
     border-radius: 8px;
     padding: 20px;
 }
@@ -81,11 +81,11 @@
 }
 .placeholder {
     height: 100px;
-    background: #f1f5f9;
+    background: var(--workspace-soft);
     border-radius: 10px;
     display: grid;
     place-items: center;
-    color: #94a3b8;
+    color: var(--muted-foreground);
     font-size: 12px;
 }
 .detail {
@@ -98,7 +98,7 @@
     aspect-ratio: 4 / 3;
     margin-block: 12px;
     border-radius: 8px;
-    background: #eef4ef;
+    background: var(--workspace-soft);
 }
 .detailPhoto {
     height: auto;
@@ -109,7 +109,7 @@
     place-content: center;
     justify-items: center;
     gap: 8px;
-    color: #51645a;
+    color: var(--muted-foreground);
 }
 .browser {
     display: grid;
@@ -120,7 +120,7 @@
 .categories,
 .dishCard {
     background: var(--card);
-    border: 1px solid #dce4e1;
+    border: 1px solid var(--border);
     border-radius: 8px;
 }
 .categories {
@@ -146,8 +146,8 @@
     overflow-wrap: anywhere;
 }
 .categories button[aria-pressed="true"] {
-    background: #edf6f1;
-    color: #115e52;
+    background: var(--workspace-accent-soft);
+    color: var(--workspace-accent);
     font-weight: 700;
 }
 .dishPanel {
@@ -196,8 +196,8 @@
 }
 .dishPhoto {
     height: 115px;
-    background: #eef4ef;
-    color: #698578;
+    background: var(--workspace-soft);
+    color: var(--muted-foreground);
     display: grid;
     place-items: center;
 }
@@ -221,19 +221,19 @@
     font-size: 1.08rem;
 }
 .dishMeta {
-    color: #50665c;
+    color: var(--muted-foreground);
     font-size: 0.82rem;
 }
 .dishStock {
     min-height: 44px;
-    border-top: 1px solid #e1e9e5;
+    border-top: 1px solid var(--border);
 }
 .dishStock strong {
     font-size: 0.88rem;
-    color: #625449;
+    color: var(--muted-foreground);
 }
 .dishStock strong[data-selling="true"] {
-    color: #166448;
+    color: var(--workspace-accent);
 }
 .stockSwitch {
     display: grid;
@@ -262,7 +262,7 @@
     border-radius: 50%;
 }
 .stockSwitch[aria-checked="true"] span {
-    background: #137659;
+    background: var(--primary);
 }
 .stockSwitch[aria-checked="true"] span::after {
     transform: translateX(18px);
@@ -273,7 +273,7 @@
     padding: 6px;
     text-align: center;
     font-size: 0.875rem;
-    color: var(--primary);
+    color: var(--workspace-accent);
     text-decoration: underline;
     text-underline-offset: 3px;
 }
@@ -321,7 +321,7 @@
 }
 .secondary {
     background: var(--card);
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--border);
 }
 .primary {
     background: var(--primary);
@@ -333,14 +333,14 @@
 }
 .error {
     padding: 14px;
-    background: #fff1f2;
-    color: #9f1239;
+    background: var(--workspace-danger-bg);
+    color: var(--workspace-danger);
     border-radius: 10px;
     margin: 12px 0;
 }
 .notice {
     padding: 12px;
-    background: #ecfdf5;
+    background: var(--workspace-accent-soft);
     color: #166534;
     border-radius: 10px;
 }
@@ -396,7 +396,7 @@
 .field input,
 .field select,
 .toolbar input {
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--border);
     border-radius: 8px;
     padding: 10px;
     width: 100%;
@@ -415,7 +415,7 @@
 }
 .checkbox small {
     display: block;
-    color: #64748b;
+    color: var(--muted-foreground);
 }
 .page button:disabled,
 .dialog button:disabled {

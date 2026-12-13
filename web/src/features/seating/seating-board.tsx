@@ -12,6 +12,7 @@ import Link from "next/link";
 import { usePermissions } from "@/components/permission-provider";
 import { canAccess } from "@/lib/auth/route-permissions";
 import { SeatingEditor, type SeatingEditorAction } from "./seating-editor";
+import { ServingPreview } from "./serving-preview";
 import {
     describeSeatingFailure,
     SeatingFailure,
@@ -229,6 +230,11 @@ function BoardContent({
     canManageCatalog,
     canManageSessions,
 }: BoardProps) {
+    const { can } = usePermissions();
+    const sidebar =
+        can("fulfillment.portions.serve") ||
+        canAccess("/orders", can) ||
+        canAccess("/inventory", can);
     const query = useSeatingBoard(gateway, canManageSessions);
     const mutation = useSeatingChange(gateway);
     const board = query.data,
@@ -332,6 +338,14 @@ function BoardContent({
                     Sơ đồ bàn và khu vực
                 </h1>
                 <div className="flex flex-wrap gap-2">
+                    {can("sales.orders.manage") && (
+                        <Button asChild>
+                            <Link href="/orders?view=create">
+                                <Plus aria-hidden="true" size={16} />
+                                Tạo đơn
+                            </Link>
+                        </Button>
+                    )}
                     <Button
                         variant="outline"
                         disabled={loading || reloading || saving}
@@ -438,105 +452,113 @@ function BoardContent({
                             Chưa có khu vực đang hoạt động.
                         </p>
                     )}
-                    {visibleAreas.map((area) => {
-                        const tables = scopedTables.filter(
-                            (table) =>
-                                table.areaId === area.id &&
-                                (statusFilter === "all" ||
-                                    Boolean(table.session) ===
-                                        (statusFilter === "occupied")),
-                        );
-                        return (
-                            <section
-                                key={area.id}
-                                aria-label={area.name}
-                                className="workspace-panel space-y-3"
-                            >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="min-w-0">
-                                        <h2 className="break-words font-semibold">
-                                            {area.name}
-                                        </h2>
-                                        <p className="break-words text-xs text-muted-foreground">
-                                            {area.code}
-                                        </p>
-                                    </div>
-                                    {canManageCatalog && (
-                                        <div className="flex flex-wrap gap-2">
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                disabled={disabled}
-                                                onClick={() =>
-                                                    edit({
-                                                        kind: "table",
-                                                        areaId: area.id,
-                                                    })
-                                                }
-                                            >
-                                                Thêm bàn
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                disabled={disabled}
-                                                onClick={() =>
-                                                    edit({
-                                                        kind: "area",
-                                                        existing: area,
-                                                    })
-                                                }
-                                            >
-                                                Sửa khu vực
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                disabled={disabled}
-                                                onClick={() =>
-                                                    edit({
-                                                        kind: "confirm",
-                                                        title: `Xóa khu vực ${area.name}`,
-                                                        label: "Xác nhận xóa khu vực",
-                                                        description:
-                                                            "Khu vực sẽ được gỡ khỏi sơ đồ. Hãy chuyển hoặc xóa các bàn còn hoạt động trước.",
-                                                        destructive: true,
-                                                        change: {
-                                                            kind: "archiveArea",
-                                                            existing: area,
-                                                        },
-                                                    })
-                                                }
-                                            >
-                                                Xóa khu vực
-                                            </Button>
+                    <div className="floor-layout" data-sidebar={sidebar}>
+                        <div className="floor-areas">
+                            {visibleAreas.map((area) => {
+                                const tables = scopedTables.filter(
+                                    (table) =>
+                                        table.areaId === area.id &&
+                                        (statusFilter === "all" ||
+                                            Boolean(table.session) ===
+                                                (statusFilter === "occupied")),
+                                );
+                                return (
+                                    <section
+                                        key={area.id}
+                                        aria-label={area.name}
+                                        className="floor-area workspace-panel space-y-3"
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <h2 className="break-words font-semibold">
+                                                    {area.name}
+                                                </h2>
+                                                <p className="break-words text-xs text-muted-foreground">
+                                                    {area.code}
+                                                </p>
+                                            </div>
+                                            {canManageCatalog && (
+                                                <div className="flex flex-wrap gap-2">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        disabled={disabled}
+                                                        onClick={() =>
+                                                            edit({
+                                                                kind: "table",
+                                                                areaId: area.id,
+                                                            })
+                                                        }
+                                                    >
+                                                        Thêm bàn
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        disabled={disabled}
+                                                        onClick={() =>
+                                                            edit({
+                                                                kind: "area",
+                                                                existing: area,
+                                                            })
+                                                        }
+                                                    >
+                                                        Sửa khu vực
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        disabled={disabled}
+                                                        onClick={() =>
+                                                            edit({
+                                                                kind: "confirm",
+                                                                title: `Xóa khu vực ${area.name}`,
+                                                                label: "Xác nhận xóa khu vực",
+                                                                description:
+                                                                    "Khu vực sẽ được gỡ khỏi sơ đồ. Hãy chuyển hoặc xóa các bàn còn hoạt động trước.",
+                                                                destructive: true,
+                                                                change: {
+                                                                    kind: "archiveArea",
+                                                                    existing:
+                                                                        area,
+                                                                },
+                                                            })
+                                                        }
+                                                    >
+                                                        Xóa khu vực
+                                                    </Button>
+                                                </div>
+                                            )}
                                         </div>
-                                    )}
-                                </div>
-                                {tables.length === 0 && (
-                                    <p className="text-sm text-muted-foreground">
-                                        Không có bàn phù hợp.
-                                    </p>
-                                )}
-                                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                                    {tables.map((table) => (
-                                        <TableCard
-                                            key={table.id}
-                                            table={table}
-                                            canManageCatalog={canManageCatalog}
-                                            canManageSessions={
-                                                canManageSessions
-                                            }
-                                            disabled={disabled}
-                                            hasFreeTable={hasFreeTable}
-                                            guestInvites={guestInvites}
-                                            onEdit={edit}
-                                        />
-                                    ))}
-                                </div>
-                            </section>
-                        );
-                    })}
+                                        {tables.length === 0 && (
+                                            <p className="text-sm text-muted-foreground">
+                                                Không có bàn phù hợp.
+                                            </p>
+                                        )}
+                                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                            {tables.map((table) => (
+                                                <TableCard
+                                                    key={table.id}
+                                                    table={table}
+                                                    canManageCatalog={
+                                                        canManageCatalog
+                                                    }
+                                                    canManageSessions={
+                                                        canManageSessions
+                                                    }
+                                                    disabled={disabled}
+                                                    hasFreeTable={hasFreeTable}
+                                                    guestInvites={guestInvites}
+                                                    onEdit={edit}
+                                                />
+                                            ))}
+                                        </div>
+                                    </section>
+                                );
+                            })}
+                        </div>
+                        {sidebar && <ServingPreview />}
+                    </div>
                     {editor && (
                         <SeatingEditor
                             action={editor}
