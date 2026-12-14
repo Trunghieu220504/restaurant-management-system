@@ -76,9 +76,9 @@ function InventoryWorkspace() {
         if (approve && row.version)
             await api.approveCount(day, row.ingredientId, row.version);
         else await api.saveCount(day, row.ingredientId, quantity, row.version);
-        await client.invalidateQueries({
-            queryKey: ["inventory", "counts", day],
-        });
+        // The write already succeeded, even if reading the new snapshot fails.
+        const result = await counts.refetch();
+        return !result.isError;
     }
 
     return (
@@ -229,9 +229,8 @@ function InventoryWorkspace() {
                         <CountRow
                             key={String(row.ingredientId) + ":" + day}
                             row={row}
-                            disabled={
-                                !dayOpen || counts.isError || counts.isFetching
-                            }
+                            disabled={!dayOpen || counts.isError}
+                            refreshFailed={counts.isError}
                             canEnter={canEnter}
                             canApprove={canApprove}
                             onSave={(quantity, approve) =>
@@ -245,18 +244,24 @@ function InventoryWorkspace() {
     );
 }
 
+const countFormat = new Intl.NumberFormat("vi-VN", {
+    maximumFractionDigits: 8,
+});
+
 function CountRow({
     row,
     disabled,
+    refreshFailed,
     onSave,
     canEnter,
     canApprove,
 }: {
     row: StockCount;
     disabled: boolean;
+    refreshFailed: boolean;
     canEnter: boolean;
     canApprove: boolean;
-    onSave: (quantity: number, approve: boolean) => Promise<void>;
+    onSave: (quantity: number, approve: boolean) => Promise<boolean>;
 }) {
     const [edit, setEdit] = useState<{
         value: string;
@@ -264,6 +269,10 @@ function CountRow({
     } | null>(null);
     const [pending, setPending] = useState<"save" | "approve" | null>(null);
     const [error, setError] = useState("");
+    const [unrefreshedWrite, setUnrefreshedWrite] = useState<{
+        version: StockCount["version"];
+        message: string;
+    } | null>(null);
     const inFlight = useRef(false);
     const saved = row.draft ?? row.approved ?? row.openingQuantity;
     const value =
@@ -290,13 +299,20 @@ function CountRow({
             ? "Đang lưu nháp…"
             : pending === "approve"
               ? "Đang duyệt…"
-              : changed
-                ? "Chưa lưu thay đổi"
-                : row.approved != null
-                  ? "Đã duyệt"
-                  : row.draft != null
-                    ? "Đã lưu nháp · Chờ duyệt"
-                    : "Chưa kiểm kê";
+              : refreshFailed &&
+                  unrefreshedWrite &&
+                  unrefreshedWrite.version === row.version
+                ? unrefreshedWrite.message
+                : changed
+                  ? "Chưa lưu thay đổi"
+                  : row.approved != null
+                    ? "Đã duyệt số đếm " +
+                      countFormat.format(Number(row.approved))
+                    : row.draft != null
+                      ? "Đã lưu nháp " +
+                        countFormat.format(Number(row.draft)) +
+                        " · Chờ duyệt"
+                      : "Chưa kiểm kê";
 
     async function submit(approve: boolean) {
         if (busy || inFlight.current || !(approve ? canReview : canSave))
@@ -304,9 +320,17 @@ function CountRow({
         inFlight.current = true;
         setPending(approve ? "approve" : "save");
         setError("");
+        setUnrefreshedWrite(null);
         try {
-            await onSave(quantity, approve);
-            setEdit(null);
+            const refreshed = await onSave(quantity, approve);
+            if (refreshed) setEdit(null);
+            else
+                setUnrefreshedWrite({
+                    version: row.version,
+                    message: approve
+                        ? "Đã duyệt. Chưa tải lại được số đếm."
+                        : "Đã lưu nháp. Chưa tải lại được số đếm.",
+                });
         } catch (cause) {
             setError(
                 cause instanceof Error
@@ -372,7 +396,7 @@ function CountRow({
                         onClick={() => void submit(false)}
                     >
                         <Save aria-hidden="true" />
-                        Lưu nháp
+                        {pending === "save" ? "Đang lưu…" : "Lưu nháp"}
                     </Button>
                 )}
                 {canApprove && (
@@ -382,7 +406,7 @@ function CountRow({
                         onClick={() => void submit(true)}
                     >
                         <ClipboardCheck aria-hidden="true" />
-                        Duyệt
+                        {pending === "approve" ? "Đang duyệt…" : "Duyệt"}
                     </Button>
                 )}
             </div>
