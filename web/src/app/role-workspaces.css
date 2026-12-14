@@ -425,7 +425,7 @@ html[data-workspace-theme="dark"] {
     transform: translateY(-2px);
     border-color: var(--workspace-accent);
 }
-.floor-area .floor-table[data-occupied="true"] {
+.floor-area .floor-table[data-table-status="occupied"] {
     border-top-color: var(--workspace-blue);
     background: var(--workspace-panel);
 }
@@ -440,7 +440,7 @@ html[data-workspace-theme="dark"] {
     width: 25px;
     height: 25px;
 }
-.floor-area .floor-table[data-occupied="true"] .table-symbol {
+.floor-area .floor-table[data-table-status="occupied"] .table-symbol {
     color: var(--workspace-blue);
     background: color-mix(
         in srgb,
@@ -452,8 +452,46 @@ html[data-workspace-theme="dark"] {
     font-size: 18px;
     line-height: 1.35;
 }
+.floor-area .floor-table[data-table-status="unused"] {
+    border-top-color: var(--muted-foreground);
+}
+.floor-area .floor-table[data-table-status="unused"] .table-symbol,
+.floor-table[data-table-status="unused"] .table-state {
+    color: var(--muted-foreground);
+    background: var(--muted);
+}
+.floor-table[data-table-status="free"] .table-state {
+    color: var(--workspace-accent);
+    background: var(--workspace-accent-soft);
+}
+.floor-table[data-table-status="occupied"] .table-state {
+    color: var(--workspace-blue);
+    background: color-mix(in srgb, var(--workspace-blue) 12%, var(--card));
+}
+.floor-area .floor-table {
+    scroll-margin-block: calc(110px + var(--safe-top))
+        calc(90px + var(--safe-bottom));
+}
+.floor-area .floor-table[data-selected="true"],
+.floor-area .floor-table:focus-visible {
+    outline: 2px solid var(--workspace-accent);
+    outline-offset: 3px;
+}
+.table-session-actions {
+    flex-basis: 100%;
+    min-width: 0;
+}
+.table-session-actions > div {
+    margin-top: 8px;
+}
 .seating-workspace .table-summary {
     gap: 14px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 639px) {
+    .seating-workspace .table-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 .seating-workspace .table-summary > div {
     padding: 18px 20px;

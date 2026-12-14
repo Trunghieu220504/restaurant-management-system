@@ -43,7 +43,7 @@ public sealed class SeatingSessionLookupSqlServerTests : IAsyncLifetime
     private async Task<long> CreateTableAsync(string code, string name)
     {
         await using var db = NewContext();
-        var catalog = new SeatingCatalog(db, TestBusinessAudit.Instance);
+        var catalog = new SeatingCatalog(db, TestBusinessAudit.Instance, new NoConfirmedSessionActivity());
         var area = await catalog.CreateAreaAsync(new CreateAreaRequest("A" + code, "Area " + code), default);
         Assert.Null(area.Error);
         var table = await catalog.CreateTableAsync(new CreateTableRequest(area.Value!.Id, code, name), default);

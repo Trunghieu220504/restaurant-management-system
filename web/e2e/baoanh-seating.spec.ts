@@ -79,6 +79,7 @@ test("staff preview shows open, transfer and close after reload", async ({
 }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/dev/seating");
+    await expect(page.getByRole("article", { name: "Bàn 01" })).toBeVisible();
     await page.getByLabel("Quyền xem thử").selectOption("staff");
     await expect(
         page.getByRole("button", { name: "Thêm khu vực" }),
@@ -95,12 +96,12 @@ test("staff preview shows open, transfer and close after reload", async ({
     const dialog = page.getByRole("dialog");
     await source.getByRole("button", { name: "Mở phiên" }).click();
     await dialog.getByRole("button", { name: "Mở phiên" }).click();
-    await expect(source.getByText("Đang dùng", { exact: true })).toBeVisible();
+    await expect(source.getByText("Đang trống", { exact: true })).toBeVisible();
 
     await page.reload();
-    await expect(source.getByText("Đang dùng", { exact: true })).toBeVisible();
+    await expect(source.getByText("Đang trống", { exact: true })).toBeVisible();
     await page.getByLabel("Quyền xem thử").selectOption("staff");
-    await page.getByLabel("Trạng thái").selectOption("occupied");
+    await page.getByLabel("Trạng thái").selectOption("free");
     await expect(target).toHaveCount(0);
     await source.getByText("Thao tác phiên").click();
     await source.getByRole("button", { name: "Chuyển bàn" }).click();
@@ -108,17 +109,23 @@ test("staff preview shows open, transfer and close after reload", async ({
     await dialog.getByLabel("Lý do").fill("Chuyển ra ngoài trời");
     await dialog.getByRole("button", { name: "Chuyển bàn" }).click();
     await expect(source).toHaveCount(0);
-    await expect(target.getByText("Đang dùng", { exact: true })).toBeVisible();
+    await expect(target.getByText("Đang trống", { exact: true })).toBeVisible();
 
     await page.reload();
-    await expect(source.getByText("Trống", { exact: true })).toBeVisible();
-    await expect(target.getByText("Đang dùng", { exact: true })).toBeVisible();
+    await expect(
+        source.getByText("Chưa sử dụng", { exact: true }),
+    ).toBeVisible();
+    await expect(target.getByText("Đang trống", { exact: true })).toBeVisible();
     await target.getByText("Thao tác phiên").click();
     await target.getByRole("button", { name: "Đóng phiên" }).click();
     await dialog.getByRole("button", { name: "Đóng phiên" }).click();
-    await expect(target.getByText("Trống", { exact: true })).toBeVisible();
+    await expect(
+        target.getByText("Chưa sử dụng", { exact: true }),
+    ).toBeVisible();
     await page.reload();
-    await expect(target.getByText("Trống", { exact: true })).toBeVisible();
+    await expect(
+        target.getByText("Chưa sử dụng", { exact: true }),
+    ).toBeVisible();
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);

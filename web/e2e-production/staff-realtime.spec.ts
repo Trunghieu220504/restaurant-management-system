@@ -74,6 +74,10 @@ test("two browsers see a transferred session, availability and portion changes w
                                 id,
                                 name: "Bàn " + id,
                                 code: "T" + id,
+                                status:
+                                    id === tableId
+                                        ? "DANG_DUNG"
+                                        : "CHUA_SU_DUNG",
                                 session:
                                     id === tableId
                                         ? {
@@ -170,7 +174,7 @@ test("two browsers see a transferred session, availability and portion changes w
         await Promise.all([page.goto("/tables"), other.goto("/tables")]);
         const card = (p: Page, id: number) =>
             p.getByRole("article", { name: "Bàn " + id, exact: true });
-        await expect(card(other, 1)).toContainText("Đang dùng");
+        await expect(card(other, 1)).toContainText("Đang sử dụng");
         await card(page, 1)
             .getByText("Thao tác phiên", { exact: true })
             .click();
@@ -183,10 +187,10 @@ test("two browsers see a transferred session, availability and portion changes w
             await Promise.all(
                 [page, other].map(async (p) => {
                     await card(p, 2)
-                        .getByText("Đang dùng", { exact: true })
+                        .getByText("Đang sử dụng", { exact: true })
                         .waitFor({ timeout: 2000 });
                     await card(p, 1)
-                        .getByText("Trống", { exact: true })
+                        .getByText("Chưa sử dụng", { exact: true })
                         .waitFor({ timeout: 2000 });
                 }),
             );

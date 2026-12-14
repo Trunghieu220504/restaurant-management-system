@@ -22,6 +22,7 @@ public static class SeatingModule
         services.TryAddSingleton(TimeProvider.System);
         // Sales has no orders yet. A module registered earlier (HIE-3.1) can supply the real guard instead.
         services.TryAddScoped<ISessionClosureGuard, NoOrdersYetClosureGuard>();
+        services.TryAddScoped<ISessionActivityLookup, NoConfirmedSessionActivity>();
         services.AddScoped<ISeatingCatalog, SeatingCatalog>();
         services.AddScoped<ISeatingSessions, SeatingSessions>();
         services.AddScoped<ISessionLookup, SeatingSessionLookup>();
@@ -31,4 +32,10 @@ public static class SeatingModule
 
         return services;
     }
+}
+
+public sealed class NoConfirmedSessionActivity : ISessionActivityLookup
+{
+    public Task<IReadOnlySet<long>> ConfirmedSessionIdsAsync(IReadOnlyCollection<long> sessionIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlySet<long>>(new HashSet<long>());
 }

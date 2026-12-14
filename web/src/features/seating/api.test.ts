@@ -67,10 +67,56 @@ describe("Seating API", () => {
                 code: "T1",
                 name: table.name,
                 version: access.catalog ? table.version : undefined,
+                status: access.sessions ? "occupied" : undefined,
                 session: access.sessions ? { ...session, id: "3" } : null,
             },
         ]);
     });
+    it.each([
+        ["CHUA_SU_DUNG", null, "unused"],
+        ["TRONG", session, "free"],
+        ["DANG_DUNG", session, "occupied"],
+    ])(
+        "preserves board activity %s",
+        async (status, currentSession, expected) => {
+            const request = vi.fn(async () =>
+                Response.json([
+                    {
+                        ...area,
+                        tables: [{ ...table, status, session: currentSession }],
+                    },
+                ]),
+            );
+            const board = await createSeatingApi(
+                { catalog: false, sessions: true },
+                request,
+            ).load(signal);
+            expect(board.tables[0].status).toBe(expected);
+        },
+    );
+    it.each([
+        ["UNKNOWN", session],
+        ["DANG_DUNG", null],
+        ["CHUA_SU_DUNG", session],
+    ])(
+        "rejects inconsistent activity %s instead of claiming availability",
+        async (status, currentSession) => {
+            const request = vi.fn(async () =>
+                Response.json([
+                    {
+                        ...area,
+                        tables: [{ ...table, status, session: currentSession }],
+                    },
+                ]),
+            );
+            await expect(
+                createSeatingApi(
+                    { catalog: false, sessions: true },
+                    request,
+                ).load(signal),
+            ).rejects.toThrow("Dữ liệu bàn trả về không hợp lệ.");
+        },
+    );
     const existing = { id: table.id, version: table.version };
     const cases: [SeatingChange, string, string, unknown, boolean][] = [
         [
