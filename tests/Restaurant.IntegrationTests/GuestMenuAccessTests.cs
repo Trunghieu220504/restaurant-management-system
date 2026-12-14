@@ -98,7 +98,7 @@ public sealed class GuestMenuAccessTests
         public Task<SeatingResult<GuestSession>> CheckAsync(string token, CancellationToken ct) => Task.FromResult(token == "valid"
             ? SeatingResult<GuestSession>.Ok(new("Table 1", DateTimeOffset.UtcNow.AddHours(1)))
             : SeatingResult<GuestSession>.Fail("qr.token." + (token is "expired" or "revoked" ? token : "invalid")));
-        public Task<SeatingResult<GuestInvite>> InviteAsync(long session, Guid actor, CancellationToken ct) => throw new NotSupportedException();
+        public Task<SeatingResult<GuestInvite>> InviteAsync(long session, Guid actor, CancellationToken ct, bool shared = false) => throw new NotSupportedException();
         public Task<SeatingResult<GuestToken>> ExchangeAsync(GuestExchange request, CancellationToken ct) => throw new NotSupportedException();
     }
 

@@ -10,6 +10,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Restaurant.Modules.Audit.Infrastructure.Persistence;
 using Restaurant.Modules.Identity.Application.Accounts;
 using Restaurant.Modules.Identity.Application.Authentication;
 using Restaurant.Modules.Identity.Domain;
@@ -300,6 +301,48 @@ public sealed class IdentityAccountManagementSqlServerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(HttpMethod.Get, "/api/identity/me", await LoginAsync("stf"))).Status);
         // Sessions that ended stay ended.
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(HttpMethod.Get, "/api/identity/me", first)).Status);
+    }
+
+    [SqlServerFact]
+    public async Task Manager_deletes_subordinate_once_and_revokes_access_without_erasing_history()
+    {
+        var manager = await LoginAsync("mgr");
+        var admin = await LoginAsync("admin1");
+        var staff = await LoginAsync("stf");
+        var id = seeded["stf"].Id;
+        var url = $"/api/identity/accounts/{id}";
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(HttpMethod.Delete, url, null)).Status);
+        foreach (var unauthorized in new[] { admin, staff })
+            Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(HttpMethod.Delete, url, unauthorized)).Status);
+        foreach (var name in new[] { "admin1", "mgr2", "mixed" })
+            Assert.Equal(AccountErrors.OutOfScope,
+                (await CallAsync(HttpMethod.Delete, $"/api/identity/accounts/{seeded[name].Id}", manager)).Code);
+        Assert.Equal(AccountErrors.SelfChange,
+            (await CallAsync(HttpMethod.Delete, $"/api/identity/accounts/{seeded["mgr"].Id}", manager)).Code);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await CallAsync(HttpMethod.Delete, url, manager)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await CallAsync(HttpMethod.Delete, url, manager)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(HttpMethod.Get, url, manager)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(HttpMethod.Post, url + "/activate", admin)).Status);
+        Assert.Equal(["kit"], (await ListAsync(manager)).Items.Select(x => x.UserName));
+        Assert.DoesNotContain((await ListAsync(admin)).Items, x => x.Id == id);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(HttpMethod.Get, "/api/identity/me", staff)).Status);
+        using var client = factory!.CreateClient();
+        using var login = await client.PostAsJsonAsync("/api/identity/login", new LoginRequest("stf", seeded["stf"].Password));
+        Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var stored = await db.Users.SingleAsync(u => u.Id == id);
+        Assert.NotNull(db.Entry(stored).Property<DateTime?>("DeletedAt").CurrentValue);
+        Assert.False(db.Entry(stored).Property<bool>("IsActive").CurrentValue);
+        Assert.False(await db.Set<LoginSession>().AnyAsync(s => s.UserId == id && s.RevokedAt == null));
+        Assert.False(await db.Set<RefreshToken>().AnyAsync(t => t.UserId == id && t.RevokedAt == null));
+        var audit = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+        var entry = await audit.Entries.SingleAsync(e => e.Action == "account.delete");
+        Assert.Equal(seeded["mgr"].Id, entry.ActorId);
+        Assert.Equal(id.ToString(), entry.EntityId);
     }
 
     [SqlServerFact]

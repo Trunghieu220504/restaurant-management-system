@@ -181,6 +181,12 @@ public sealed class CatalogServiceSqlServerTests : IAsyncLifetime
         var seeded = await SeedAsync();
         await using var db = NewContext();
         var service = new CatalogMenu(db);
+        var archiveGroup = new UpdateMenuGroupRequest(seeded.Group.Name, seeded.Group.SortOrder, false, seeded.Group.Version);
+        var archiveOptions = new UpdateOptionGroupRequest(seeded.Options.Name, seeded.Options.Type, false, seeded.Options.Version);
+        Assert.Equal(CatalogErrors.GroupHasActiveItems,
+            (await service.UpdateGroupAsync(seeded.Group.Id, archiveGroup, default)).Error);
+        Assert.Equal(CatalogErrors.OptionGroupInUse,
+            (await service.UpdateOptionGroupAsync(seeded.Options.Id, archiveOptions, default)).Error);
         Assert.Equal(CatalogErrors.OptionRequired, (await service.UpdateOptionAsync(seeded.Options.Id, seeded.Option.Id,
             new("Thêm bò", 15000, false, seeded.Option.Version), default)).Error);
         Ok(await service.RemoveOptionGroupAsync(seeded.Item.Id, seeded.Options.Id, default));
@@ -189,6 +195,11 @@ public sealed class CatalogServiceSqlServerTests : IAsyncLifetime
         Assert.False(inactive.Active);
         Assert.Equal(CatalogErrors.SelectionRangeInvalid,
             (await service.AssignOptionGroupAsync(seeded.Item.Id, seeded.Options.Id, new(0, 1), default)).Error);
+        Assert.False(Ok(await service.UpdateOptionGroupAsync(seeded.Options.Id, archiveOptions, default)).Active);
+        var other = Ok(await service.CreateGroupAsync(new("Nhóm mới", 2), default));
+        Assert.True(Ok(await service.UpdateItemAsync(seeded.Item.Id,
+            new(other.Id, seeded.Item.Code, seeded.Item.Name, seeded.Item.Station, true, seeded.Item.Version), default)).Active);
+        Assert.False(Ok(await service.UpdateGroupAsync(seeded.Group.Id, archiveGroup, default)).Active);
         var menu = await service.GetMenuAsync(default);
         Assert.Empty(Assert.Single(menu.Items).OptionGroups);
         Assert.False(Assert.Single(Assert.Single(menu.OptionGroups).Options).Active);

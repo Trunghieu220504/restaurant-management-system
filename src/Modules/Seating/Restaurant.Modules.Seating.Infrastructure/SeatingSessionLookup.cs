@@ -1,4 +1,6 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Restaurant.Modules.Seating.Contracts;
 using Restaurant.Modules.Seating.Infrastructure.Persistence;
 
@@ -12,13 +14,26 @@ namespace Restaurant.Modules.Seating.Infrastructure;
 /// </summary>
 public sealed class SeatingSessionLookup(SeatingDbContext db) : ISessionLookup
 {
-    public async Task<SessionCheckResult> CheckOpenAsync(long sessionId, CancellationToken ct)
+    public Task<SessionCheckResult> CheckOpenAsync(long sessionId, CancellationToken ct) =>
+        LookupAsync(db.Sessions.AsNoTracking(), db, sessionId, ct);
+
+    public static async Task<SessionCheckResult> LockOpenAsync(DbTransaction transaction, long sessionId, CancellationToken ct)
+    {
+        await using var seating = new SeatingDbContext(new DbContextOptionsBuilder<SeatingDbContext>().UseSqlServer(transaction.Connection!).Options);
+        await seating.Database.UseTransactionAsync(transaction, ct);
+        var locked = seating.Sessions.FromSqlInterpolated(
+            $"SELECT * FROM seating.PhienSuDung WITH (UPDLOCK) WHERE Id={sessionId}").AsNoTracking();
+        return await LookupAsync(locked, seating, sessionId, ct);
+    }
+
+    private static async Task<SessionCheckResult> LookupAsync(IQueryable<Restaurant.Modules.Seating.Domain.PhienSuDung> sessions,
+        SeatingDbContext db, long sessionId, CancellationToken ct)
     {
         if (sessionId <= 0) return new SessionCheckResult(null, SeatingErrorCodes.SessionNotFound);
 
         // The table is read through the session's current table, so a transfer is reflected in the label.
         var row = await (
-            from s in db.Sessions.AsNoTracking()
+            from s in sessions
             join t in db.Tables.AsNoTracking() on s.BanHienTaiId equals t.Id
             where s.Id == sessionId
             select new { s.Id, s.NgayBanId, TableId = t.Id, t.Ten, s.MoLuc, s.DongLuc })

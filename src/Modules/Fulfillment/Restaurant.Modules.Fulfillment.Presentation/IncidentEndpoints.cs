@@ -10,6 +10,16 @@ public static class IncidentEndpoints
 {
     public static void MapIncidentEndpoints(this RouteGroupBuilder group)
     {
+        group.MapGet("/incident-tickets", async (HttpContext http, IIncidentTickets tickets, CancellationToken ct, long? orderId = null) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            if (orderId <= 0) return Results.Problem(statusCode: 400, title: FulfillmentErrors.InputInvalid);
+            if (orderId.HasValue && !OperationsAccess.CanServe(http.User)) return Results.Forbid();
+            var stations = Stations.All.Where(x => OperationsAccess.CanReadStation(http.User, x)).ToArray();
+            return stations.Length == 0 ? Results.Forbid() : Results.Ok(await tickets.ReadAsync(stations, orderId, ct));
+        }).RequireAuthorization(p => p.RequireClaim("permission", "fulfillment.incidents.report"))
+            .WithName("FulfillmentIncidentTickets").Produces<IReadOnlyList<TicketView>>().Produces(403).ProducesProblem(400);
+
         group.MapGet("/incidents", async (HttpContext http, IFulfillmentIncidents service, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";

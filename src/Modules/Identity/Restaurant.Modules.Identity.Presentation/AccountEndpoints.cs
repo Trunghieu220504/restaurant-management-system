@@ -25,6 +25,12 @@ public static class AccountEndpoints
             !TryActor(http, out var actor) ? Results.Unauthorized() : Respond(await accounts.GetAsync(actor, id, ct)))
             .WithName("IdentityGetAccount").Produces<AccountDto>(200).ProducesProblem(403).ProducesProblem(404);
 
+        group.MapDelete("/{id:guid}", async (Guid id, HttpContext http, IAccountManagement accounts, CancellationToken ct) =>
+            !TryActor(http, out var actor) ? Results.Unauthorized()
+                : await accounts.DeleteSubordinateAsync(actor, id, ct) is { Error: { } error } ? Problem(error) : Results.NoContent())
+            .RequireAuthorization(policy => policy.RequireRole(AccountRoles.Manager).RequireClaim("permission", PermissionCodes.IdentitySubordinatesManage))
+            .WithName("IdentityDeleteSubordinate").Produces(204).ProducesProblem(403).ProducesProblem(404);
+
         group.MapPost("/", async (CreateAccountRequest request, HttpContext http, IAccountManagement accounts, CancellationToken ct) =>
             !TryActor(http, out var actor) ? Results.Unauthorized()
                 : Respond(await accounts.CreateAsync(actor, request, ct), created => $"/api/identity/accounts/{created.Id}"))

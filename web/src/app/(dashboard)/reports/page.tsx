@@ -3,6 +3,7 @@ import { VietnamDateField } from "@/components/vietnam-date-field";
 import { displayDate, isoDate } from "@/lib/vietnam-date";
 import { localBusinessDate } from "@/features/sales-day/api";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { BarChart2 } from "lucide-react";
 import type { components } from "@/lib/api/generated";
@@ -10,6 +11,17 @@ import { ReadState, useRead } from "@/features/management/api";
 import s from "@/features/management/management.module.css";
 import { ReportDetails } from "@/features/management/report-details";
 type Report = components["schemas"]["BusinessReport"];
+const ReportCharts = dynamic(
+    () => import("@/features/management/report-charts"),
+    {
+        ssr: false,
+        loading: () => (
+            <div className={s.chartLoading} role="status">
+                Đang tải biểu đồ…
+            </div>
+        ),
+    },
+);
 const money = (n: number | string) => Number(n).toLocaleString("vi-VN") + " đ";
 export default function Reports() {
     const today = localBusinessDate();
@@ -31,7 +43,8 @@ export default function Reports() {
                 <Link href="/more">Về mục Thêm</Link>
             </header>
             <form
-                className="space-y-3 border-y py-4"
+                className={`${s.card} space-y-3`}
+                aria-labelledby="report-range-title"
                 onSubmit={(e) => {
                     e.preventDefault();
                     const first = isoDate(from),
@@ -45,6 +58,7 @@ export default function Reports() {
                     if (first === start && last === end) result.reload();
                 }}
             >
+                <h2 id="report-range-title">Kỳ báo cáo</h2>
                 <div className={s.toolbar}>
                     <VietnamDateField
                         label="Từ ngày"
@@ -85,7 +99,7 @@ export default function Reports() {
                 ) : (
                     <>
                         <div className={s.cols}>
-                            <section className={s.card}>
+                            <section className={`${s.card} ${s.summaryCard}`}>
                                 <h2>Doanh thu</h2>
                                 <dl>
                                     <div>
@@ -102,7 +116,7 @@ export default function Reports() {
                                     </div>
                                 </dl>
                             </section>
-                            <section className={s.card}>
+                            <section className={`${s.card} ${s.summaryCard}`}>
                                 <h2>Dòng tiền</h2>
                                 <dl>
                                     <div>
@@ -136,6 +150,7 @@ export default function Reports() {
                                 </dl>
                             </section>
                         </div>
+                        <ReportCharts report={r} />
                         <section className={s.card}>
                             <h2>Chi tiết theo ngày</h2>
                             <div className={s.scroll}>

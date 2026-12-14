@@ -1,5 +1,14 @@
 import { HubConnectionBuilder } from "@microsoft/signalr";
+import { refreshAccessTokenSingleFlight } from "@/lib/auth/auth-client";
+import { getAccessToken } from "@/lib/auth/token-store";
 import type { OperationEvent, OperationsTransport } from "./operations";
+
+export async function operationsAccessToken() {
+    return (
+        getAccessToken(30_000) ?? (await refreshAccessTokenSingleFlight()) ?? ""
+    );
+}
+
 export function createSignalRTransport<T>(
     url: string,
     eventName: string,

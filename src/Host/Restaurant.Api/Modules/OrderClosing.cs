@@ -1,9 +1,11 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Restaurant.Modules.Billing.Application;
 using Restaurant.Modules.Billing.Infrastructure;
 using Restaurant.Modules.Billing.Infrastructure.Persistence;
 using Restaurant.Modules.Sales.Contracts;
+using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Infrastructure;
 using Restaurant.Modules.Sales.Infrastructure.Persistence;
 using Restaurant.Modules.SalesDay.Contracts;
@@ -26,7 +28,8 @@ internal sealed class OrderClosing(SalesDbContext sales, ISalesDayGate days, IOr
             if (order.TrangThai == OrderStatuses.Closed) return new(orderId, Replayed: true);
             if (order.TrangThai != OrderStatuses.Open) return new(null, "sales.order.not_open");
             var state = await settlement.GetStateAsync(orderId, ct);
-            if (state is null || !state.IsSettled) return new(null, "sales.order.processing_incomplete");
+            if (state is { PendingBatchCount: > 0 }) return new(null, SalesErrors.OrderHasPendingBatches);
+            if (state is null || !state.IsSettled) return new(null, SalesErrors.OrderProcessingIncomplete);
 
             var confirmed = await SalesCloseChecks.ConfirmedPortionsAsync(sales, day, orderId, ct);
             var options = new DbContextOptionsBuilder<BillingDbContext>().UseSqlServer(sales.Database.GetDbConnection()).Options;
@@ -43,6 +46,9 @@ internal sealed class OrderClosing(SalesDbContext sales, ISalesDayGate days, IOr
             await tx.CommitAsync(ct);
             return new(orderId);
         }
+        catch (DbUpdateConcurrencyException) { return new(null, SalesErrors.OrderChanged); }
+        catch (TimeoutException) { return new(null, SalesErrors.OrderChanged); }
+        catch (SqlException ex) when (ex.Number is 1205 or 1222 or 51001) { return new(null, SalesErrors.OrderChanged); }
         finally { sales.ChangeTracker.Clear(); }
     }
 }

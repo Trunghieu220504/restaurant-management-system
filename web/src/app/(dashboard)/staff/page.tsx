@@ -9,7 +9,13 @@ import type { components } from "@/lib/api/generated";
 import { request, ReadState, useRead } from "@/features/management/api";
 import s from "@/features/management/management.module.css";
 type Account = components["schemas"]["AccountDto"];
-type Action = "create" | "roles" | "reset-password" | "activate" | "deactivate";
+type Action =
+    | "create"
+    | "roles"
+    | "reset-password"
+    | "activate"
+    | "deactivate"
+    | "delete";
 type Editor = { action: Action; account?: Account };
 const labels: Record<Action, string> = {
     create: "Tạo tài khoản",
@@ -17,6 +23,7 @@ const labels: Record<Action, string> = {
     "reset-password": "Đặt lại mật khẩu",
     activate: "Mở lại tài khoản",
     deactivate: "Khóa tài khoản",
+    delete: "Xóa tài khoản",
 };
 const roles: Record<string, string> = {
     Staff: "Nhân viên",
@@ -45,6 +52,7 @@ function AccountForm({
     const hasRoles = action === "create" || action === "roles";
     return (
         <form
+            aria-labelledby="account-editor-title"
             className={`${s.card} ${s.accountEditor}`}
             onSubmit={async (e) => {
                 e.preventDefault();
@@ -72,12 +80,18 @@ function AccountForm({
                             ? { newPassword: fields.get("password") }
                             : undefined;
                 try {
+                    const path = account ? root + "/" + account.id : root;
                     await request(
-                        action === "create"
-                            ? root
-                            : root + "/" + account!.id + "/" + action,
+                        action === "create" || action === "delete"
+                            ? path
+                            : path + "/" + action,
                         {
-                            method: action === "roles" ? "PUT" : "POST",
+                            method:
+                                action === "delete"
+                                    ? "DELETE"
+                                    : action === "roles"
+                                      ? "PUT"
+                                      : "POST",
                             headers: payload
                                 ? { "Content-Type": "application/json" }
                                 : undefined,
@@ -97,7 +111,7 @@ function AccountForm({
                 }
             }}
         >
-            <h2>
+            <h2 id="account-editor-title">
                 {labels[action]} {account?.userName}
             </h2>
             <fieldset disabled={busy} className={s.editorFields}>
@@ -200,10 +214,26 @@ function AccountForm({
                         Tài khoản này sẽ mất quyền đăng nhập khi bạn xác nhận.
                     </p>
                 )}
+                {action === "delete" && (
+                    <p>
+                        Khi xác nhận, tài khoản sẽ bị xóa khỏi danh sách và mọi
+                        phiên đăng nhập sẽ kết thúc. Lịch sử thao tác vẫn được
+                        lưu.
+                    </p>
+                )}
                 {error && <p role="alert">{error}</p>}
                 <div className={s.editorActions}>
-                    <button type="submit">
-                        {busy ? "Đang lưu…" : "Xác nhận"}
+                    <button
+                        type="submit"
+                        className={action === "delete" ? s.danger : undefined}
+                    >
+                        {action === "delete"
+                            ? busy
+                                ? "Đang xóa…"
+                                : "Xác nhận xóa"
+                            : busy
+                              ? "Đang lưu…"
+                              : "Xác nhận"}
                     </button>
                     <button type="button" onClick={onClose}>
                         Hủy
@@ -232,6 +262,8 @@ export default function Staff() {
     );
     const data = result.data,
         all = can("identity.accounts.manage");
+    const canDelete =
+        user?.roles.includes("Manager") && can("identity.subordinates.manage");
     function open(next: Editor) {
         setNotice("");
         setEditor(next);
@@ -250,12 +282,23 @@ export default function Staff() {
                     all={all}
                     onClose={() => setEditor(null)}
                     onSaved={() => {
-                        setNotice("Đã lưu thay đổi tài khoản.");
+                        setNotice(
+                            editor.action === "delete"
+                                ? `Đã xóa tài khoản ${editor.account?.userName}.`
+                                : "Đã lưu thay đổi tài khoản.",
+                        );
                         setEditor(null);
                         if (editor.action === "create") {
                             setOffset(0);
                             setFilter("");
                             setSearch("");
+                        }
+                        if (
+                            editor.action === "delete" &&
+                            offset > 0 &&
+                            data?.items.length === 1
+                        ) {
+                            setOffset(Math.max(0, offset - 20));
                         }
                         result.reload();
                     }}
@@ -339,6 +382,29 @@ export default function Staff() {
                                                         {labels[action]}
                                                     </button>
                                                 ))}
+                                                {canDelete &&
+                                                    a.roles.length > 0 &&
+                                                    a.roles.every((role) =>
+                                                        [
+                                                            "Staff",
+                                                            "Kitchen",
+                                                            "Bar",
+                                                        ].includes(role),
+                                                    ) && (
+                                                        <button
+                                                            className={
+                                                                s.deleteAction
+                                                            }
+                                                            onClick={() =>
+                                                                open({
+                                                                    action: "delete",
+                                                                    account: a,
+                                                                })
+                                                            }
+                                                        >
+                                                            Xóa tài khoản
+                                                        </button>
+                                                    )}
                                             </div>
                                         )}
                                     </li>

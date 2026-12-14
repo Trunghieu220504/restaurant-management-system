@@ -8,6 +8,15 @@
  * ở từng API.
  */
 export const routePermissions: Readonly<Record<string, readonly string[]>> = {
+    "/availability": ["catalog.availability.manage"],
+    "/bar": ["fulfillment.bar.process"],
+    "/service": ["fulfillment.portions.serve"],
+    "/exceptions": [
+        "fulfillment.incidents.approve",
+        "billing.waivers.approve",
+        "billing.refunds.approve",
+        "inventory.counts.approve",
+    ],
     "/tables": ["seating.sessions.manage", "seating.catalog.manage"],
     "/orders": ["sales.orders.manage", "sales.batches.confirm"],
     "/menu": ["catalog.menu.manage", "catalog.availability.manage"],
@@ -58,7 +67,9 @@ export function homeForPermissions(can: Can): string {
     if (can("salesday.manage") || can("reporting.read")) return "/";
     if (can("seating.sessions.manage")) return "/tables";
     if (canAccess("/orders", can)) return "/orders";
-    if (canAccess("/kitchen", can)) return "/kitchen";
+    if (can("fulfillment.kitchen.process")) return "/kitchen";
+    if (can("fulfillment.bar.process")) return "/bar";
+    if (can("fulfillment.portions.serve")) return "/service";
     if (canAccess("/menu", can)) return "/menu";
     if (canAccess("/inventory", can)) return "/inventory";
     if (canAccess("/staff", can)) return "/staff";

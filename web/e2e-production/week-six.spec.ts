@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 test("manager navigates to reports, filters closed dates and separates revenue and cash", async ({
     page,
 }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
     await mockIdentity(page, {
         roles: ["Manager"],
         permissions: ["reporting.read"],
@@ -25,6 +27,14 @@ test("manager navigates to reports, filters closed dates and separates revenue a
                 cost: 700000,
                 grossProfit: 2100000,
                 drawerPurchases: 200000,
+                methods: [
+                    {
+                        method: "TIEN_MAT",
+                        receipts: 3000000,
+                        refunds: 100000,
+                        net: 2900000,
+                    },
+                ],
                 items: [{ name: "Trà đào", portions: 3, charges: 90000 }],
                 stock: [
                     {
@@ -45,6 +55,7 @@ test("manager navigates to reports, filters closed dates and separates revenue a
                         dayId: "1",
                         date: "2026-11-21",
                         netRevenue: 2800000,
+                        grossProfit: 2100000,
                         receipts: 3000000,
                         refunds: 100000,
                         drawerPurchases: 200000,
@@ -54,7 +65,7 @@ test("manager navigates to reports, filters closed dates and separates revenue a
         });
     });
     await page.goto("/more");
-    await page.locator('a[href="/reports"]').last().click();
+    await page.getByRole("main").locator('a[href="/reports"]').click();
     await expect(
         page.getByText("Chưa có ngày đã chốt trong kỳ đã chọn."),
     ).toBeVisible();
@@ -77,7 +88,15 @@ test("manager navigates to reports, filters closed dates and separates revenue a
     ).toBeVisible();
     await expect(page.getByText("3.000.000 đ").first()).toBeVisible();
     await expect(
-        page.getByRole("rowheader", { name: "21/11/2026" }),
+        page
+            .locator("section")
+            .filter({
+                has: page.getByRole("heading", {
+                    name: "Chi tiết theo ngày",
+                    exact: true,
+                }),
+            })
+            .getByRole("rowheader", { name: "21/11/2026" }),
     ).toBeVisible();
     const sales = page.getByRole("region", { name: "Bảng món đã bán" });
     await expect(
@@ -91,13 +110,16 @@ test("manager navigates to reports, filters closed dates and separates revenue a
     ).toBeVisible();
     for (const width of [1366, 390, 320]) {
         await page.setViewportSize({ width, height: 820 });
-        expect(
-            await page.evaluate(() => document.documentElement.scrollWidth),
-        ).toBeLessThanOrEqual(width);
+        await expect
+            .poll(() =>
+                page.evaluate(() => document.documentElement.scrollWidth),
+            )
+            .toBeLessThanOrEqual(width);
         await page.screenshot({
             path: join(tmpdir(), "bao-six-report-" + width + ".png"),
         });
     }
+    expect(pageErrors).toEqual([]);
     await page.getByRole("link", { name: "Về mục Thêm" }).click();
     await expect(page).toHaveURL(/\/more$/);
 });
@@ -243,6 +265,83 @@ test("manage a subordinate account and sign in with its reset password", async (
         "nhanvien06",
     );
 });
+test("a manager confirms removing a subordinate and can retry a failed request", async ({
+    page,
+}) => {
+    const identity = await mockIdentity(page, {
+        roles: ["Manager"],
+        permissions: ["identity.subordinates.manage"],
+    });
+    const account = (id: string, userName: string, roles: string[]) => ({
+        id,
+        userName,
+        email: `${userName}@example.test`,
+        roles,
+        active: true,
+        lockedOut: false,
+    });
+    const staff = account("staff-id", "nhanvien07", ["Staff"]);
+    const protectedAccounts = [
+        account(identity.account.id, "quanly", ["Manager"]),
+        account("other-manager", "quanly-khac", ["Manager", "Staff"]),
+    ];
+    let deleted = false;
+    let attempts = 0;
+    await page.route("**/api/identity/accounts**", (route) => {
+        const req = route.request();
+        if (req.method() === "GET") {
+            const items = deleted
+                ? protectedAccounts
+                : [staff, ...protectedAccounts];
+            return route.fulfill({ json: { items, total: items.length } });
+        }
+        expect(req.method()).toBe("DELETE");
+        expect(new URL(req.url()).pathname).toBe(
+            "/api/identity/accounts/staff-id",
+        );
+        if (++attempts === 1) return route.fulfill({ status: 503, json: {} });
+        deleted = true;
+        return route.fulfill({ status: 204 });
+    });
+    await page.goto("/staff");
+    const remove = page.getByRole("button", {
+        name: "Xóa tài khoản",
+        exact: true,
+    });
+    await expect(remove).toHaveCount(1);
+    const row = page.getByRole("listitem").filter({ hasText: "nhanvien07" });
+    await row
+        .getByRole("button", { name: "Xóa tài khoản", exact: true })
+        .click();
+    await expect(
+        page.getByRole("heading", { name: "Xóa tài khoản nhanvien07" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Hủy", exact: true }).click();
+    await expect(row).toBeVisible();
+    expect(attempts).toBe(0);
+
+    await row
+        .getByRole("button", { name: "Xóa tài khoản", exact: true })
+        .click();
+    const confirm = page.getByRole("button", {
+        name: "Xác nhận xóa",
+        exact: true,
+    });
+    await confirm.click();
+    await expect(
+        page
+            .getByRole("form", { name: "Xóa tài khoản nhanvien07" })
+            .getByRole("alert"),
+    ).toContainText("Vui lòng thử lại");
+    await confirm.click();
+    await expect(page.getByText("Đã xóa tài khoản nhanvien07.")).toBeVisible();
+    await expect(
+        page.getByRole("heading", { name: "Danh sách tài khoản (2)" }),
+    ).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await expect(remove).toHaveCount(0);
+});
+
 test("reports distinguish loading, retryable API errors and empty results", async ({
     page,
 }) => {

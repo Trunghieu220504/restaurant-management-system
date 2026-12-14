@@ -9,3 +9,5 @@ public interface IOperationsSnapshot
 }
 
 public sealed record TicketChanged(Guid EventId, DateTimeOffset OccurredAt, string Version, TicketView Payload);
+
+public sealed record IncidentDecided(long IncidentId, long TicketId, string Station, string? Decision, string Reason, long? RemakeTicketId);

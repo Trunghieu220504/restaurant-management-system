@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import type { InventoryCatalog } from "./api";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +35,7 @@ export function InventoryCatalogForms({
             <CatalogForm
                 title="Đơn vị tính"
                 action="Tạo đơn vị"
+                success="Đã tạo đơn vị tính thành công."
                 path="units"
                 refresh={refresh}
                 fields={(data) => ({
@@ -79,6 +80,7 @@ export function InventoryCatalogForms({
             <CatalogForm
                 title="Nhà cung cấp"
                 action="Tạo nhà cung cấp"
+                success="Đã tạo nhà cung cấp thành công."
                 path="suppliers"
                 refresh={refresh}
                 fields={(data) => ({
@@ -118,6 +120,7 @@ export function InventoryCatalogForms({
             <CatalogForm
                 title="Nguyên liệu"
                 action="Tạo nguyên liệu"
+                success="Đã tạo nguyên liệu thành công."
                 path="ingredients"
                 refresh={refresh}
                 disabled={!dayId || catalog.units.length === 0}
@@ -188,6 +191,7 @@ export function InventoryCatalogForms({
 function CatalogForm({
     title,
     action,
+    success,
     path,
     refresh,
     disabled,
@@ -196,6 +200,7 @@ function CatalogForm({
 }: {
     title: string;
     action: string;
+    success: string;
     path: string;
     refresh: () => Promise<unknown>;
     disabled?: boolean;
@@ -203,6 +208,7 @@ function CatalogForm({
     children: React.ReactNode;
 }) {
     const command = useOperationCommand(refresh);
+    const [version, resetFields] = useState(0);
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (disabled || command.isPending) return;
@@ -214,7 +220,7 @@ function CatalogForm({
             },
             {
                 onSuccess: (ok) => {
-                    if (ok) form.reset();
+                    if (ok) resetFields((current) => current + 1);
                 },
             },
         );
@@ -222,6 +228,12 @@ function CatalogForm({
     return (
         <form
             onSubmit={submit}
+            onChange={() => {
+                if (command.data) command.reset();
+            }}
+            onInvalid={() => {
+                if (command.data) command.reset();
+            }}
             className="min-w-0 rounded-md border bg-card p-3"
         >
             <fieldset
@@ -229,13 +241,13 @@ function CatalogForm({
                 disabled={disabled || command.isPending}
             >
                 <legend className="mb-2 font-semibold">{title}</legend>
-                {children}
+                <Fragment key={version}>{children}</Fragment>
                 <Button type="submit" className="justify-self-start">
-                    {action}
+                    {command.isPending ? "Đang tạo…" : action}
                 </Button>
             </fieldset>
             {command.error && <p role="alert">{command.error.message}</p>}
-            {command.data && <p role="status">Đã cập nhật danh mục kho.</p>}
+            {command.data && <p role="status">{success}</p>}
         </form>
     );
 }

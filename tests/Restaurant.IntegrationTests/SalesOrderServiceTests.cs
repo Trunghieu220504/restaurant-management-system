@@ -47,7 +47,7 @@ public sealed class SalesOrderServiceTests
             .AddVariant(Tea, TeaVariant, "Large", 45000)
             .AddOption(Tea, Pearl, CatalogId.Of(60), "Toppings", OptionGroupKinds.Topping, "Pearl", 5000)
             .AddOption(Tea, Sugar, CatalogId.Of(61), "Sugar", OptionGroupKinds.Option, "50%", 0);
-        service = new OrderService(store, sessions, gate, menu, new FakeInvoiceCharging(), new FixedClock(Now));
+        service = new OrderService(store, sessions, sessions, gate, menu, new FakeInvoiceCharging(), new FixedClock(Now));
     }
 
     // ---- create order ----
@@ -367,7 +367,7 @@ public sealed class SalesOrderServiceTests
     public async Task A_menu_answer_that_misses_a_line_is_not_trusted()
     {
         var order = await OpenOrderAsync();
-        var short1 = new OrderService(store, sessions, gate, new ShortPricing(), new FakeInvoiceCharging(), new FixedClock(Now));
+        var short1 = new OrderService(store, sessions, sessions, gate, new ShortPricing(), new FakeInvoiceCharging(), new FixedClock(Now));
 
         var result = await short1.AddBatchAsync(Add(order, Line(Pho, PhoRegular), Line(Pho, PhoLarge)), default);
 
@@ -401,7 +401,7 @@ public sealed class SalesOrderServiceTests
                 .AddOption(Tea, Sugar, CatalogId.Of(61), "Sugar", OptionGroupKinds.Option, "50%", 0)
                 .PriceAsync(new MenuPricingRequest(Guid.NewGuid(), [new MenuLineSelection(1, asked.MenuItemId, asked.VariantId, asked.OptionIds ?? [])]), default))
                 .Lines.Single();
-            var service2 = new OrderService(store, sessions, gate, new FixedPricing(change(honest)), new FakeInvoiceCharging(), new FixedClock(Now));
+            var service2 = new OrderService(store, sessions, sessions, gate, new FixedPricing(change(honest)), new FakeInvoiceCharging(), new FixedClock(Now));
 
             var result = await service2.AddBatchAsync(Add(order, asked), default);
 
@@ -424,12 +424,64 @@ public sealed class SalesOrderServiceTests
     }
 
     [Fact]
+    public async Task Confirming_after_cancelling_an_unavailable_portion_only_prices_remaining_portions()
+    {
+        var order = Seed(OrderTypes.Takeaway);
+        var request = new AddBatchCommand(order.Id, BatchSource.Staff, null, Staff, Guid.NewGuid(),
+            [new(Pho, PhoRegular, [], null), new(Tea, TeaVariant, [], null)]);
+        var batch = (await service.AddBatchAsync(request, default)).Value!;
+        Assert.True(order.CancelPortion(batch.Number, batch.Portions[1].Id).Succeeded);
+
+        var onlyPho = new FakeMenuPricing().AddDish(Pho, "Pho", Stations.Kitchen).AddVariant(Pho, PhoRegular, "Regular", 60000);
+        var billing = new FakeInvoiceCharging();
+        var app = new OrderService(store, sessions, sessions, gate, onlyPho, billing, new FixedClock(Now));
+        var result = await app.ConfirmBatchAsync(new(order.Id, batch.Number, Staff), default);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(60000, result.Value!.Total);
+        Assert.Equal([PortionStatus.Confirmed, PortionStatus.Cancelled], result.Value.Portions.Select(x => x.Status));
+    }
+
+    [Fact]
+    public async Task Placing_an_order_replays_one_first_batch_and_rejects_changed_payloads_and_other_actors()
+    {
+        var request = new PlaceOrderRequest(OrderTypes.DineIn, 7, null, "Lan", "0901234567", "Bàn có trẻ em",
+            [new(Pho, PhoRegular, [], "Không hành")]);
+        var key = Guid.NewGuid();
+        var first = await service.CreateWithBatchAsync(request, Staff, key, default);
+        Assert.True(first.Succeeded);
+        Assert.Equal("0901234567", first.Value!.CustomerPhone);
+        Assert.Equal("Bàn có trẻ em", first.Value.Note);
+
+        sessions.Close(7);
+        var replay = await service.CreateWithBatchAsync(request, Staff, key, default);
+        Assert.True(replay.Replayed);
+        Assert.Equal(first.Value.Id, replay.Value!.Id);
+        Assert.Equal(SalesErrors.OrderChanged, (await service.CreateWithBatchAsync(request with { Note = "Khác" }, Staff, key, default)).Error);
+        Assert.Equal(SalesErrors.OrderChanged, (await service.CreateWithBatchAsync(request, Guid.NewGuid(), key, default)).Error);
+        Assert.Single(Assert.Single(store.Orders).Dots);
+        Assert.Equal(1, store.Commits);
+    }
+
+    [Fact]
+    public async Task Placing_an_order_requires_valid_items_and_never_leaves_an_empty_order()
+    {
+        var request = new PlaceOrderRequest(OrderTypes.Takeaway, null, Day, null, null, null, []);
+        Assert.Equal(SalesErrors.BatchEmpty, (await service.CreateWithBatchAsync(request, Staff, Guid.NewGuid(), default)).Error);
+        request = request with { Lines = [new(Guid.NewGuid(), PhoRegular, [], null)] };
+        Assert.Equal(SalesErrors.BatchLineInvalid, (await service.CreateWithBatchAsync(request, Staff, Guid.NewGuid(), default)).Error);
+        request = request with { CustomerPhone = "090A", Lines = [new(Pho, PhoRegular, [], null)] };
+        Assert.Equal(SalesErrors.InputInvalid, (await service.CreateWithBatchAsync(request, Staff, Guid.NewGuid(), default)).Error);
+        Assert.Empty(store.Orders);
+    }
+
+    [Fact]
     public async Task Confirmation_is_refused_when_the_catalog_price_changed()
     {
         var order = await OpenOrderAsync();
         var added = await service.AddBatchAsync(Add(order, Line(Pho, PhoRegular)), default);
         var changed = new FakeMenuPricing().AddDish(Pho, "Pho", Stations.Kitchen).AddVariant(Pho, PhoRegular, "Regular", 65000);
-        var repriced = new OrderService(store, sessions, gate, changed, new FakeInvoiceCharging(), new FixedClock(Now));
+        var repriced = new OrderService(store, sessions, sessions, gate, changed, new FakeInvoiceCharging(), new FixedClock(Now));
 
         var result = await repriced.ConfirmBatchAsync(new ConfirmBatchCommand(order, added.Value!.Number, Staff), default);
 

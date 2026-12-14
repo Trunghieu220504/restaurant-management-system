@@ -28,7 +28,8 @@ public static class CatalogEndpoints
         }).RequireAuthorization(p => p.RequireClaim("permission", "catalog.availability.manage")).WithName("CatalogSetAvailability")
             .Produces(204).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         var manage = group.MapGroup("").RequireAuthorization(policy => policy.RequireClaim("permission", "catalog.menu.manage"));
-        endpoints.MapGet("/api/public/menu", async ([FromServices] IMenuAvailability menu, CancellationToken ct) => Results.Ok(await menu.PublicAsync(ct)))
+        endpoints.MapGet("/api/public/menu", async ([FromServices] IMenuAvailability menu, HttpContext http, CancellationToken ct) =>
+            Results.Ok(http.Request.Headers.ContainsKey("X-Guest-Client") ? await menu.GuestAsync(ct) : await menu.PublicAsync(ct)))
             .AllowAnonymous().RequireRateLimiting("qr-read")
             .WithName("CatalogPublicMenu").WithTags("Catalog").Produces<PublicMenu>()
             .ProducesProblem(401).ProducesProblem(429)

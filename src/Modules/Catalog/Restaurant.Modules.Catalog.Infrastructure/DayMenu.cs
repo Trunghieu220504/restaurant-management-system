@@ -16,6 +16,15 @@ internal sealed record DayMenu(MenuDto Menu, HashSet<Guid> SoldItems, HashSet<Gu
         return new(menu, items, variants, options);
     }
 
+    internal PublicItem? GuestItem(MenuItemDto item)
+    {
+        if (!item.Active) return null;
+        var available = PublicItem(item);
+        var variants = item.Variants.Where(v => v.Active).Select(v => new PublicVariant(v.Id, v.Name, v.Price,
+            available is null || !available.Variants.Any(a => a.Id == v.Id))).ToArray();
+        return variants.Length == 0 ? null : new(item.Id, item.Name, item.ImageObjectKey, variants, available?.OptionGroups ?? []);
+    }
+
     internal PublicItem? PublicItem(MenuItemDto item)
     {
         if (!item.Active || SoldItems.Contains(item.Id)) return null;

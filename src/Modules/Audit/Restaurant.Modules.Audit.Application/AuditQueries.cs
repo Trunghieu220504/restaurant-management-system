@@ -4,9 +4,10 @@ namespace Restaurant.Modules.Audit.Application;
 
 /// <summary>Validated inclusive/exclusive UTC filters and bounded pagination for audit reads.</summary>
 public sealed record AuditLogQuery(Guid? ActorId = null, string? EntityType = null, string? EntityId = null,
-    DateTimeOffset? FromUtc = null, DateTimeOffset? ToUtc = null, int Page = 1, int PageSize = 20)
+    DateTimeOffset? FromUtc = null, DateTimeOffset? ToUtc = null, int Page = 1, int PageSize = 20, string? SourceModule = null)
 {
     public bool IsValid => ActorId != Guid.Empty &&
+        (SourceModule is null || NhatKy.IsSourceModule(SourceModule)) &&
         (EntityType is null || NhatKy.ValidText(EntityType, 100)) &&
         (EntityId is null || NhatKy.ValidText(EntityId, 100)) &&
         (FromUtc is null || (FromUtc != default(DateTimeOffset) && FromUtc.Value.Offset == TimeSpan.Zero)) &&

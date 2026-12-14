@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { LiveOrders } from "@/features/orders/live-orders";
+import { OrderDirectory } from "@/features/orders/order-directory";
+import { PlaceOrder } from "@/features/orders/place-order";
 import { RefundPanel } from "@/features/billing/refund-panel";
 import { IncidentPanel } from "@/features/kitchen/incident-panel";
 import { LiveQueryScope } from "@/lib/realtime/live-query";
@@ -42,7 +44,24 @@ function OrderRoute() {
             </LiveQueryScope>
         );
     }
-    return <LiveOrders key={params.toString()} />;
+    if (user && view === "create")
+        return (
+            <LiveQueryScope key={user.id}>
+                <PlaceOrder />
+            </LiveQueryScope>
+        );
+    if (
+        view === "work" ||
+        orderId ||
+        params.has("sessionId") ||
+        params.has("tab")
+    )
+        return <LiveOrders key={params.toString()} />;
+    return user ? (
+        <LiveQueryScope key={user.id}>
+            <OrderDirectory />
+        </LiveQueryScope>
+    ) : null;
 }
 function OrderIncidents({ orderId }: { orderId?: string }) {
     const [input, setInput] = useState(orderId ?? "");
@@ -71,7 +90,18 @@ function OrderIncidents({ orderId }: { orderId?: string }) {
                     />
                 </label>
                 <Button className="min-h-11" type="submit">
-                    {input ? "Tìm phiếu theo đơn" : "Hiện phiếu đang mở"}
+                    Tìm phiếu theo đơn
+                </Button>
+                <Button
+                    className="min-h-11"
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                        setInput("");
+                        setLookup(undefined);
+                    }}
+                >
+                    Xem tất cả đơn đang mở
                 </Button>
             </form>
             <IncidentPanel key={lookup} orderId={lookup} />

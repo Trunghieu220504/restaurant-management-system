@@ -28,7 +28,7 @@ public sealed class NhatKy
     {
         if (eventId == Guid.Empty || occurredAtUtc == default || occurredAtUtc.Offset != TimeSpan.Zero ||
             recordedAtUtc == default || recordedAtUtc.Offset != TimeSpan.Zero || actorId == Guid.Empty ||
-            businessDayId == Guid.Empty || !Modules.Contains(sourceModule) ||
+            businessDayId == Guid.Empty || !IsSourceModule(sourceModule) ||
             (actorId is null && sourceModule != "System") || !ValidText(action, 100) ||
             !ValidText(entityType, 100) || !ValidText(entityId, 100) ||
             (reason is not null && (reason.Length > 512 || reason.Any(char.IsControl))))
@@ -48,6 +48,8 @@ public sealed class NhatKy
             Reason = reason
         };
     }
+
+    public static bool IsSourceModule(string value) => Modules.Contains(value);
 
     public static bool ValidText(string? value, int maximum) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= maximum && value == value.Trim() &&

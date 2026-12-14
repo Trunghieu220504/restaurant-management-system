@@ -21,12 +21,52 @@ public static class SalesEndpoints
                 ? Results.Problem(statusCode: 400, title: SalesErrors.InputInvalid)
                 : Results.Ok(await queries.ReadOpenAsync(page, pageSize, ct)))
             .WithName("SalesOpenOrders").Produces<OpenOrdersPage>().ProducesProblem(400);
+        orders.MapGet("/directory", async (HttpContext http, [FromServices] IOrderDirectory directory, CancellationToken ct,
+            string? q, string? type, string? stage, string? payment, string? staff, DateOnly? from, DateOnly? to,
+            string? sort, int page = 0, int pageSize = 25) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var filter = new OrderDirectoryFilter(q, type, stage, payment, staff, from, to, sort, page, pageSize);
+            return filter.IsValid ? Results.Ok(await directory.SearchAsync(filter, ct))
+                : Results.Problem(statusCode: 400, title: SalesErrors.InputInvalid);
+        }).WithName("SalesOrderDirectory").Produces<OrderDirectoryPage>().ProducesProblem(400);
+        orders.MapGet("/session/{sessionId:long}", async (long sessionId, HttpContext http, [FromServices] IOrderQueries queries,
+            CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var order = await queries.FindOpenBySessionAsync(sessionId, ct);
+            return order is null ? Reply(ServiceResult<OrderDetailView>.Fail(SalesErrors.OrderNotFound), 200) : Results.Ok(order);
+        }).WithName("SalesOpenOrderBySession").Produces<OrderDetailView>().ProducesProblem(404);
+        orders.MapGet("/{orderId:long}", async (long orderId, HttpContext http, [FromServices] IOrderQueries queries,
+            [FromServices] IOrderDetailContext context, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            if (orderId <= 0) return Reply(ServiceResult<OrderDetailView>.Fail(SalesErrors.InputInvalid), 200);
+            var detail = await queries.FindAsync(orderId, ct);
+            if (detail is null) return Reply(ServiceResult<OrderDetailView>.Fail(SalesErrors.OrderNotFound), 200);
+            return Results.Ok(detail with { Context = await context.ReadAsync(orderId, ct) });
+        }).WithName("SalesOrderDetail").Produces<OrderDetailView>().ProducesProblem(400).ProducesProblem(404);
         orders.MapPost("/", async (CreateOrderCommand request, HttpContext http, [FromServices] IOrderCommands service, CancellationToken ct) =>
         {
             return TryActor(http, out var actor)
                 ? Reply(await service.CreateOrderAsync(request with { Actor = actor }, ct), 201, value => $"/api/sales/orders/{value.Id}")
                 : Results.Unauthorized();
         }).WithName("SalesCreateOrder").Produces<OrderView>(201).ProducesProblem(400).ProducesProblem(409);
+        orders.MapPost("/with-first-batch", async (PlaceOrderRequest request, HttpContext http,
+            [FromHeader(Name = "Idempotency-Key")] string? requestKey, [FromServices] IOrderCommands service, CancellationToken ct) =>
+        {
+            if (!TryActor(http, out var actor)) return Results.Unauthorized();
+            if (!Guid.TryParse(requestKey, out var key) || key == Guid.Empty)
+                return Reply(ServiceResult<OrderView>.Fail("sales.idempotency.required"), 201);
+            return Reply(await service.CreateWithBatchAsync(request, actor, key, ct), 201, value => $"/api/sales/orders/{value.Id}");
+        }).WithName("SalesPlaceOrder").Produces<OrderView>(201).Produces<OrderView>(200).ProducesProblem(400).ProducesProblem(409);
+        orders.MapPost("/{orderId:long}/cancel", async (long orderId, CancelOrderRequest request, HttpContext http,
+            [FromServices] ICancelPendingOrder service, CancellationToken ct) =>
+        {
+            if (!TryActor(http, out var actor)) return Results.Unauthorized();
+            return Reply(await service.CancelAsync(orderId, actor, request, ct), 200);
+        }).RequireAuthorization(policy => policy.RequireRole("Manager"))
+            .WithName("SalesCancelPendingOrder").Produces<OrderCancellationView>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         orders.MapPost("/{orderId:long}/batches", async (long orderId, AddBatchCommand request, HttpContext http,
             [FromHeader(Name = "Idempotency-Key")] string? requestKey, [FromServices] IOrderCommands service, CancellationToken ct) =>
         {
@@ -79,7 +119,8 @@ public static class SalesEndpoints
         var status = result.Error switch
         {
             SalesErrors.OrderNotFound or SalesErrors.BatchNotFound => 404,
-            SalesErrors.OrderNotOpen or SalesErrors.BatchNotPending or SalesErrors.OrderSessionHasOpenOrder or SalesErrors.OrderChanged => 409,
+            SalesErrors.OrderNotOpen or SalesErrors.BatchNotPending or SalesErrors.OrderSessionHasOpenOrder or SalesErrors.OrderChanged
+                or SalesErrors.OrderHasInvoice or SalesErrors.OrderHasActivePortions => 409,
             _ => 400
         };
         return Results.Problem(statusCode: status, title: result.Error,

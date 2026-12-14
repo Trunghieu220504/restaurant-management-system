@@ -9,6 +9,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     : IdentityDbContext<IdentityUser<Guid>, IdentityRole<Guid>, Guid>(options)
 {
     public const string Schema = "identity";
+    internal const string DeletedAtProperty = "DeletedAt";
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -16,7 +17,13 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
         // New IdentityUser instances have no CLR activity property; let SQL supply true.
-        modelBuilder.Entity<IdentityUser<Guid>>().Property<bool>("IsActive").HasDefaultValue(true).HasSentinel(false);
+        modelBuilder.Entity<IdentityUser<Guid>>(user =>
+        {
+            user.Property<bool>("IsActive").HasDefaultValue(true).HasSentinel(false);
+            user.Property<DateTime?>(DeletedAtProperty);
+            user.ToTable("AspNetUsers", t =>
+                t.HasCheckConstraint("CK_AspNetUsers_DeletedInactive", "[DeletedAt] IS NULL OR [IsActive] = 0"));
+        });
         modelBuilder.Entity<LoginSession>(entity =>
         {
             entity.ToTable("LoginSession", t => t.HasCheckConstraint("CK_LoginSession_Expiry", "[ExpiresAt] > [CreatedAt]"));

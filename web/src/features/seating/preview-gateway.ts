@@ -149,6 +149,7 @@ function applyPreview(data: PreviewData, change: SeatingChange) {
                 openedAt: new Date().toISOString(),
                 version: crypto.randomUUID(),
             };
+            table.status = "free";
             return;
         }
         case "closeSession":
@@ -173,8 +174,10 @@ function applyPreview(data: PreviewData, change: SeatingChange) {
                     ...source.session,
                     version: crypto.randomUUID(),
                 };
+                target.status = source.status;
             }
             source.session = null;
+            source.status = "unused";
         }
     }
 }

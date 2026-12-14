@@ -10,6 +10,7 @@ using Restaurant.Modules.Billing.Infrastructure.Persistence;
 using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Infrastructure.Persistence;
 using Restaurant.Modules.SalesDay.Domain;
+using Restaurant.Modules.SalesDay.Infrastructure;
 using Restaurant.Modules.SalesDay.Infrastructure.Persistence;
 using Xunit;
 using Stations = Restaurant.Modules.Fulfillment.Domain.Stations;
@@ -23,6 +24,7 @@ public sealed class FulfillmentIncidentSqlServerTests : IAsyncLifetime
     private readonly Guid day = Guid.NewGuid();
     private string? connection;
     private long ticketId;
+    private long orderId;
     private long invoiceId;
     private FulfillmentDbContext Db() => new(new DbContextOptionsBuilder<FulfillmentDbContext>().UseSqlServer(connection,
         sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "fulfillment")).Options);
@@ -57,6 +59,7 @@ public sealed class FulfillmentIncidentSqlServerTests : IAsyncLifetime
         Assert.True(order.ConfirmBatch(batch.SoDot, actor, DateTime.UtcNow).Succeeded);
         sales.Add(order);
         await sales.SaveChangesAsync();
+        orderId = order.Id;
         var portion = Assert.Single(batch.Portions).Id;
         await using var billing = Billing();
         await billing.Database.MigrateAsync();
@@ -74,6 +77,48 @@ public sealed class FulfillmentIncidentSqlServerTests : IAsyncLifetime
         db.Add(ticket);
         await db.SaveChangesAsync();
         ticketId = ticket.Id;
+    }
+
+    [SqlServerFact]
+    public async Task Served_ticket_remains_reportable_until_pending_and_other_orders_remain_selectable()
+    {
+        await using var db = Db();
+        await using var sales = new SalesDbContext(new DbContextOptionsBuilder<SalesDbContext>().UseSqlServer(connection).Options);
+        await using var days = new SalesDayDbContext(new DbContextOptionsBuilder<SalesDayDbContext>().UseSqlServer(connection).Options);
+        var otherOrder = DonHang.Create("INCIDENT-2", OrderTypes.Takeaway, day, null, null, null, actor, DateTime.UtcNow).Value!;
+        var otherBatch = otherOrder.AddBatch(BatchSource.Staff, null, actor, Guid.NewGuid(),
+            [new NewPortion(Guid.NewGuid(), Guid.NewGuid(), "Tea", "Cup", 20000, Stations.Bar, null)], DateTime.UtcNow).Value!;
+        Assert.True(otherOrder.ConfirmBatch(otherBatch.SoDot, actor, DateTime.UtcNow).Succeeded);
+        sales.Add(otherOrder);
+        await sales.SaveChangesAsync();
+        var otherTicket = PhieuCheBien.CreateInitial(Assert.Single(otherBatch.Portions).Id, Stations.Bar, DateTime.UtcNow).Value!;
+        db.Add(otherTicket);
+        await db.SaveChangesAsync();
+
+        var reader = new IncidentTicketReader(db, sales, new BusinessDays(days));
+        var ready = Assert.Single(await reader.ReadAsync([Stations.Kitchen, Stations.Bar], orderId, default));
+        var service = new FulfillmentService(db, TimeProvider.System, new FulfillmentIncidentContext(), BusinessAuditTestSupport.Writer(db));
+        var delivery = await service.DeliverAsync(ticketId, Stations.Kitchen, ready.Version, Guid.NewGuid(), actor, default);
+        Assert.True(delivery.Succeeded, delivery.Error);
+        var served = Assert.Single(await reader.ReadAsync([Stations.Kitchen], orderId, default));
+        Assert.Equal(TicketStatus.Served, served.Status);
+        Assert.Equal(delivery.Value!.Version, served.Version);
+        var snapshot = await new OperationsSnapshotReader(db, sales).ReadAsync([Stations.Kitchen], orderId, default);
+        Assert.Equal(TicketStatus.Served, Assert.Single(snapshot.Tickets).Status);
+        Assert.Single(await TicketSettlement.FinalAsync(db, [served.PortionId], default));
+
+        var incident = await Report();
+        Assert.Empty(await reader.ReadAsync([Stations.Kitchen, Stations.Bar], orderId, default));
+        Assert.Equal(otherTicket.Id, Assert.Single(await reader.ReadAsync([Stations.Kitchen, Stations.Bar], null, default)).Id);
+        Assert.Empty(await TicketSettlement.FinalAsync(db, [served.PortionId], default));
+
+        var resolved = await Service(db).ResolveAsync(incident.Id,
+            new(incident.Version, IncidentDecision.Remake, "Make again", Guid.NewGuid()), actor, default);
+        Assert.True(resolved.Succeeded, resolved.Error);
+        Assert.Equal(resolved.Value!.RemakeTicketId,
+            Assert.Single(await reader.ReadAsync([Stations.Kitchen], orderId, default)).Id);
+        await db.Database.ExecuteSqlRawAsync("UPDATE salesday.NgayBan SET Status='CHO_CHOT'");
+        Assert.Empty(await reader.ReadAsync([Stations.Kitchen, Stations.Bar], null, default));
     }
 
     public async Task DisposeAsync()
@@ -131,7 +176,8 @@ public sealed class FulfillmentIncidentSqlServerTests : IAsyncLifetime
         await using var bill = Billing();
         Assert.Equal(50000, await bill.Set<DongHoaDon>().SumAsync(x => x.ThanhTienGoc));
         Assert.Empty(await bill.Set<DieuChinhNghiaVu>().ToArrayAsync());
-        Assert.Equal(2, await check.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM fulfillment.Outbox").SingleAsync());
+        Assert.Equal(2, await check.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM fulfillment.Outbox WHERE Type='fulfillment.ticket_changed'").SingleAsync());
+        Assert.Equal(1, await check.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM fulfillment.Outbox WHERE Type='fulfillment.incident_decided'").SingleAsync());
         Assert.Equal(2, await check.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM audit.NhatKy WHERE SourceModule='Fulfillment'").SingleAsync());
         await check.Database.ExecuteSqlRawAsync("UPDATE salesday.NgayBan SET Status='CHO_CHOT'");
         Assert.True((await Decide()).Succeeded);
@@ -255,6 +301,7 @@ public sealed class FulfillmentIncidentSqlServerTests : IAsyncLifetime
         var incident = await Report();
         await using var db = Db();
         Assert.True((await Service(db).ResolveAsync(incident.Id, new(incident.Version, null, "No fault", Guid.NewGuid()), actor, default)).Succeeded);
+        Assert.Equal(1, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM fulfillment.Outbox WHERE Type='fulfillment.incident_decided'").SingleAsync());
         var ticket = await db.Tickets.AsNoTracking().SingleAsync();
         Assert.True((await new FulfillmentService(db, TimeProvider.System, new FulfillmentIncidentContext(), BusinessAuditTestSupport.Writer(db)).DeliverAsync(ticketId, Stations.Kitchen,
             Convert.ToBase64String(ticket.Version), Guid.NewGuid(), actor, default)).Succeeded);

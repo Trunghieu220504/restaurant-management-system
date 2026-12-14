@@ -2,6 +2,7 @@ import { authFetch } from "@/lib/auth/auth-client";
 import type { components } from "@/lib/api/generated";
 import {
     SeatingFailure,
+    readTableStatus,
     type SeatingBoard,
     type SeatingChange,
     type SeatingGateway,
@@ -72,9 +73,7 @@ export function createSeatingApi(
         ]);
         const sessions = new Map(
             board.flatMap((area) =>
-                area.tables.map(
-                    (table) => [id(table.id), table.session] as const,
-                ),
+                area.tables.map((table) => [id(table.id), table] as const),
             ),
         );
         const visibleAreas = access.catalog
@@ -97,13 +96,17 @@ export function createSeatingApi(
                 version: "version" in row ? String(row.version) : undefined,
             })),
             tables: visibleTables.map((row) => {
-                const session = sessions.get(id(row.id));
+                const entry = sessions.get(id(row.id));
+                const session = entry?.session;
                 return {
                     id: id(row.id),
                     areaId: id(row.areaId),
                     code: row.code,
                     name: row.name,
                     version: "version" in row ? String(row.version) : undefined,
+                    status: entry
+                        ? readTableStatus(entry.status, session)
+                        : undefined,
                     session: session
                         ? { id: id(session.id), openedAt: session.openedAt }
                         : null,

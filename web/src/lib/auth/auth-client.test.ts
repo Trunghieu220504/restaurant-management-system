@@ -24,6 +24,7 @@ import {
     seedMockSession,
 } from "@/test/msw/handlers/identity";
 import { server } from "@/test/msw/server";
+import { operationsAccessToken } from "@/lib/realtime/signalr";
 
 describe("Identity Authentication Client & Concurrency", () => {
     beforeEach(() => {
@@ -56,6 +57,24 @@ describe("Identity Authentication Client & Concurrency", () => {
         const account = await getMe();
         expect(account.userName).toBe(defaultMockAccount.userName);
         expect(account.roles).toContain("Manager");
+    });
+
+    it("SignalR reuses a valid token and refreshes once when its expiry is near", async () => {
+        const session = await login(
+            defaultMockAccount.userName,
+            "Password123!",
+        );
+        expect(await operationsAccessToken()).toBe(session.accessToken);
+        expect(getRefreshCallCount()).toBe(0);
+
+        setAccessToken(
+            session.accessToken,
+            new Date(Date.now() + 10_000).toISOString(),
+        );
+        const updatedToken = await operationsAccessToken();
+        expect(updatedToken).toBeTruthy();
+        expect(await operationsAccessToken()).toBe(updatedToken);
+        expect(getRefreshCallCount()).toBe(1);
     });
 
     it("2. login rejects invalid password with 401 error", async () => {

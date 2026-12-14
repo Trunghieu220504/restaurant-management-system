@@ -42,6 +42,7 @@ public sealed partial class BillingLedger
             };
             db.Add(row);
             await db.SaveChangesAsync(ct);
+            await audit.AppendAsync("billing.refund.requested", "HoanTien", row.Id, actor, input.BusinessDayId, row.LyDo, ct);
             return new(row.Id);
         }, ct, allowClosed: true);
     }
@@ -119,6 +120,7 @@ public sealed partial class BillingLedger
                     NguoiLapId = actor
                 });
             }
+            await audit.AppendAsync("billing.refund." + next.ToLowerInvariant(), "HoanTien", row.Id, actor, input.BusinessDayId, null, ct);
             return new(row.Id);
         }, ct, allowClosed: true);
     }
@@ -142,6 +144,7 @@ public sealed partial class BillingLedger
             };
             db.Add(row);
             await db.SaveChangesAsync(ct);
+            await audit.AppendAsync("billing.obligation.adjusted", "DieuChinhNghiaVu", row.Id, actor, input.BusinessDayId, row.LyDo, ct);
             return new(row.Id);
         }, ct, allowClosed: true);
     }

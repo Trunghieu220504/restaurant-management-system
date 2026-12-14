@@ -1,9 +1,8 @@
 "use client";
-import { ValidatedInput } from "@/components/ui/validated-control";
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { usePermissions } from "@/components/permission-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -16,13 +15,8 @@ import { LiveQueryScope } from "@/lib/realtime/live-query";
 import { LivePortions } from "./live-portions";
 import { useAvailability } from "@/features/catalog/availability";
 import { OrderComposer } from "./order-composer";
-import { salesRequest, type LiveOrder } from "./live-api";
+import { salesRequest, SalesRequestError, type LiveOrder } from "./live-api";
 
-type SessionTable = {
-    id: number;
-    name: string;
-    session: { id: number } | null;
-};
 type Day = { id: string; status: string; businessDate: string };
 const labels: Record<string, string> = {
     CHO_XAC_NHAN: "Chờ xác nhận",
@@ -39,6 +33,7 @@ export function LiveOrders() {
     ) : null;
 }
 function OrdersWorkspace() {
+    const router = useRouter();
     const { can } = usePermissions();
     const { user } = useAuth();
     const queryClient = useQueryClient();
@@ -60,13 +55,6 @@ function OrdersWorkspace() {
         enabled: allowed,
         refetchInterval: 5000,
     });
-    const board = useQuery({
-        queryKey: ["live-board", user?.id],
-        queryFn: () =>
-            salesRequest<{ tables: SessionTable[] }[]>("/api/seating/board"),
-        enabled: allowed,
-        refetchInterval: 5000,
-    });
     const menu = useQuery({
         queryKey: ["live-menu", user?.id],
         queryFn: () => catalogApi.load(),
@@ -80,7 +68,9 @@ function OrdersWorkspace() {
             return requested;
         if (requested === "pay" && can("billing.payments.collect"))
             return requested;
-        return requested === "confirm" ? "confirm" : "order";
+        return requested === "confirm" && can("sales.batches.confirm")
+            ? "confirm"
+            : "order";
     });
     const sessionId = params.get("sessionId");
     const [selected, select] = useState<number | null>(() => {
@@ -102,37 +92,32 @@ function OrdersWorkspace() {
         retry: false,
         refetchInterval: (query) => (query.state.data ? 3000 : false),
         queryFn: async ({ signal }) => {
-            for (let index = 0; index <= 10000; index++) {
-                const result = await salesRequest<{
-                    items: LiveOrder[];
-                    total: number;
-                }>(
-                    `/api/sales/orders/?page=${index}&pageSize=100`,
-                    undefined,
-                    undefined,
-                    signal,
-                );
-                const match = result.items.find((value) =>
-                    selected !== null
-                        ? Number(value.id) === selected
-                        : String(value.sessionId) === sessionId,
-                );
-                if (match) return match;
-                if (
-                    (index + 1) * 100 >= result.total ||
-                    result.items.length === 0
-                )
+            const path =
+                selected !== null
+                    ? String(selected)
+                    : sessionId && /^[1-9][0-9]{0,18}$/.test(sessionId)
+                      ? `session/${sessionId}`
+                      : null;
+            if (!path) return null;
+            try {
+                const detail = await salesRequest<{
+                    order: Omit<LiveOrder, "batches"> & { status: string };
+                    batches: LiveOrder["batches"];
+                }>(`/api/sales/orders/${path}`, undefined, undefined, signal);
+                return detail.order.status === "MO"
+                    ? { ...detail.order, batches: detail.batches }
+                    : null;
+            } catch (cause) {
+                if (cause instanceof SalesRequestError && cause.status === 404)
                     return null;
+                throw cause;
             }
-            return null;
         },
     });
     const order = listedOrder ?? lookup.data;
     const scopedCode =
         order?.code ??
         (selected !== null || sessionId !== null ? "" : undefined);
-    const [destination, setDestination] = useState("takeaway");
-    const [customer, setCustomer] = useState("");
     const [reason, setReason] = useState("");
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
@@ -149,10 +134,6 @@ function OrdersWorkspace() {
         () => (permissionKey ? permissionKey.split(",") : []),
         [permissionKey],
     );
-    const tables =
-        board.data
-            ?.flatMap((area) => area.tables)
-            .filter((table) => table.session) ?? [];
     async function update(action: () => Promise<unknown>, success: string) {
         if (busy) return false;
         setBusy(true);
@@ -174,15 +155,30 @@ function OrdersWorkspace() {
             setBusy(false);
         }
     }
+    async function completeOrder(target: LiveOrder) {
+        const completed = await update(
+            () =>
+                salesRequest(`/api/billing/orders/${target.id}/close`, {
+                    businessDayId: target.businessDayId,
+                }),
+            "Đơn đã hoàn thành.",
+        );
+        if (completed) router.push(`/orders/view?orderId=${target.id}`);
+    }
     if (!allowed)
         return <p role="status">Bạn không có quyền quản lý đơn hàng.</p>;
     return (
         <div className="orders-workspace redesign-page">
             <header className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-2xl font-semibold">Đơn hàng</h1>
-                <Link href="/tables" className="underline">
-                    Mở phiên / chuyển bàn
-                </Link>
+                <h1 className="text-2xl font-semibold">Xử lý đơn mở</h1>
+                <div className="flex flex-wrap gap-3 text-sm">
+                    <Link href="/orders" className="underline">
+                        Danh sách đơn
+                    </Link>
+                    <Link href="/tables" className="underline">
+                        Mở phiên / chuyển bàn
+                    </Link>
+                </div>
             </header>
             <nav
                 aria-label="Công việc đơn hàng"
@@ -190,7 +186,7 @@ function OrdersWorkspace() {
             >
                 {[
                     ["order", "Gọi món", true],
-                    ["confirm", "Chờ xác nhận", true],
+                    ["confirm", "Chờ xác nhận", can("sales.batches.confirm")],
                     ["serve", "Giao món", can("fulfillment.portions.serve")],
                     ["pay", "Thu tiền", can("billing.payments.collect")],
                 ]
@@ -225,10 +221,7 @@ function OrdersWorkspace() {
                     {message}
                 </p>
             )}
-            {(orders.isError ||
-                day.isError ||
-                board.isError ||
-                menu.isError) && (
+            {(orders.isError || day.isError || menu.isError) && (
                 <p role="alert">
                     Không tải được dữ liệu.{" "}
                     <Button
@@ -298,89 +291,23 @@ function OrdersWorkspace() {
                             Sau
                         </Button>
                     </div>
-                    <details
-                        open={!order}
-                        hidden={tab !== "order"}
-                        className="border-t pt-3"
-                    >
-                        <summary className="min-h-11 cursor-pointer text-sm font-semibold">
-                            Tạo đơn mới
-                        </summary>
-                        <form
-                            hidden={tab !== "order"}
-                            className="grid gap-3 pt-3"
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                if (!day.data) return;
-                                void update(async () => {
-                                    const created = await salesRequest<{
-                                        id: number;
-                                    }>("/api/sales/orders/", {
-                                        type:
-                                            destination === "takeaway"
-                                                ? "MANG_DI"
-                                                : "TAI_BAN",
-                                        sessionId:
-                                            destination === "takeaway"
-                                                ? null
-                                                : Number(destination),
-                                        businessDayId:
-                                            destination === "takeaway"
-                                                ? day.data!.id
-                                                : null,
-                                        customerName:
-                                            destination === "takeaway"
-                                                ? customer.trim() || null
-                                                : null,
-                                    });
-                                    select(Number(created.id));
-                                    setPage(0);
-                                }, "Đã tạo đơn. Chọn món để gửi đợt đầu tiên.");
-                            }}
+                    {tab === "order" && (
+                        <Button
+                            asChild
+                            variant="outline"
+                            className="w-full min-h-11"
                         >
-                            <label>
-                                Phục vụ
-                                <select
-                                    aria-label="Phục vụ"
-                                    className="mt-1 min-h-11 w-full rounded border p-2"
-                                    value={destination}
-                                    onChange={(event) =>
-                                        setDestination(event.target.value)
-                                    }
-                                >
-                                    <option value="takeaway">Mang về</option>
-                                    {tables.map((table) => (
-                                        <option
-                                            key={table.id}
-                                            value={String(table.session!.id)}
-                                        >
-                                            {table.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            {destination === "takeaway" && (
-                                <label>
-                                    Tên khách
-                                    <ValidatedInput
-                                        className="mt-1 min-h-11 w-full rounded border p-2"
-                                        value={customer}
-                                        onChange={(event) =>
-                                            setCustomer(event.target.value)
-                                        }
-                                        maxLength={150}
-                                    />
-                                </label>
-                            )}
-                            <Button
-                                disabled={
-                                    busy || day.data?.status !== "DANG_BAN"
+                            <Link
+                                href={
+                                    sessionId
+                                        ? `/orders?view=create&sessionId=${encodeURIComponent(sessionId)}`
+                                        : "/orders?view=create"
                                 }
                             >
-                                Tạo đơn mới
-                            </Button>
-                        </form>
-                    </details>
+                                Tạo đơn hàng
+                            </Link>
+                        </Button>
+                    )}
                 </aside>
                 <div className="order-detail space-y-6">
                     {order ? (
@@ -396,6 +323,21 @@ function OrdersWorkspace() {
                                     className="flex flex-wrap gap-4"
                                     aria-label="Xử lý đơn"
                                 >
+                                    <Link
+                                        className="underline"
+                                        href={`/orders/view?orderId=${order.id}`}
+                                    >
+                                        Xem đơn hàng
+                                    </Link>
+                                    {(can("billing.payments.collect") ||
+                                        can("billing.waivers.approve")) && (
+                                        <Link
+                                            className="underline"
+                                            href={`/orders/invoice?orderId=${order.id}`}
+                                        >
+                                            Xem hóa đơn
+                                        </Link>
+                                    )}
                                     {can("fulfillment.incidents.report") && (
                                         <Link
                                             className="underline"
@@ -618,16 +560,7 @@ function OrdersWorkspace() {
                                                 day.data?.status !== "DANG_BAN"
                                             }
                                             onClick={() =>
-                                                void update(async () => {
-                                                    await salesRequest(
-                                                        `/api/billing/orders/${order.id}/close`,
-                                                        {
-                                                            businessDayId:
-                                                                day.data!.id,
-                                                        },
-                                                    );
-                                                    select(null);
-                                                }, "Đã đóng đơn. Với ăn tại bàn, kết thúc phiên ở Sơ đồ bàn khi khách rời đi.")
+                                                void completeOrder(order)
                                             }
                                         >
                                             Đóng đơn đã xử lý xong
@@ -636,6 +569,13 @@ function OrdersWorkspace() {
                                 )}
                             </div>
                         </>
+                    ) : tab === "pay" &&
+                      selected !== null &&
+                      can("billing.payments.collect") ? (
+                        <BillingLive
+                            orderId={selected}
+                            businessDayId={day.data?.id}
+                        />
                     ) : (
                         <p className="rounded-xl border bg-white p-6">
                             {lookup.isFetching
@@ -653,8 +593,10 @@ function OrdersWorkspace() {
                     {can("fulfillment.portions.serve") && (
                         <div hidden={tab !== "serve"}>
                             <KitchenLive
+                                key={order?.id}
                                 permissions={permissions}
                                 orderCode={scopedCode}
+                                orderId={order ? Number(order.id) : undefined}
                             />
                         </div>
                     )}

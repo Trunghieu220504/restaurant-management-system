@@ -11,6 +11,15 @@ export type BillingPaymentInput = {
     bankReference?: string;
 };
 
+export type SepayQr = {
+    code: string;
+    amount: number;
+    qrUrl: string;
+    bankName: string;
+    accountNumber: string;
+    accountName: string;
+};
+
 export class BillingApiError extends Error {
     constructor(
         readonly status: number,
@@ -66,6 +75,59 @@ export function createBillingApi(request: typeof authFetch = authFetch) {
             return json<BillingInvoice>(
                 request,
                 "/api/billing/orders/" + id(orderId) + "/invoice",
+            );
+        },
+        discount(
+            invoiceId: number | string,
+            body: Schema["SetInvoiceDiscount"],
+            key: string,
+        ) {
+            return json<Schema["MoneyResult"]>(
+                request,
+                "/api/billing/invoices/" + id(invoiceId) + "/discount",
+                {
+                    method: "PUT",
+                    headers: commandHeaders(key),
+                    body: JSON.stringify(body),
+                },
+            );
+        },
+        voidInvoice(
+            orderId: number | string,
+            businessDayId: string,
+            key: string,
+            reason: string,
+        ) {
+            return json<Schema["MoneyResult"]>(
+                request,
+                "/api/billing/orders/" + id(orderId) + "/invoice/void",
+                {
+                    method: "POST",
+                    headers: commandHeaders(key),
+                    body: JSON.stringify({ businessDayId, reason }),
+                },
+            );
+        },
+        sepay(
+            invoiceId: number | string,
+            businessDayId: string,
+            amount: number,
+            key: string,
+        ) {
+            return json<SepayQr>(
+                request,
+                "/api/billing/invoices/" + id(invoiceId) + "/sepay",
+                {
+                    method: "POST",
+                    headers: commandHeaders(key),
+                    body: JSON.stringify({ businessDayId, amount }),
+                },
+            );
+        },
+        sepayQr(code: string) {
+            return json<SepayQr>(
+                request,
+                "/api/billing/sepay/" + encodeURIComponent(code),
             );
         },
         collect(

@@ -99,6 +99,41 @@ public sealed class PhuongWeekThreeSqlServerTests : IAsyncLifetime
     }
 
     [SqlServerFact]
+    public async Task Invoice_discount_replaces_the_saved_amount_and_cannot_change_after_payment()
+    {
+        var id = (await ChargeAsync(Batch())).InvoiceId!.Value;
+        await using var scope = services.CreateAsyncScope();
+        var ledger = scope.ServiceProvider.GetRequiredService<IBillingLedger>();
+        var bill = (await ledger.FindAsync(id, default))!;
+        var percent = new SetInvoiceDiscount(day, "PERCENT", 12.5m, bill.Version, bill.DiscountBase);
+        var key = Guid.NewGuid();
+        Assert.Null((await ledger.SetDiscountAsync(id, percent, actor, key, default)).Error);
+        Assert.True((await ledger.SetDiscountAsync(id, percent, actor, key, default)).Replayed);
+        Assert.Equal("billing.invoice.changed", (await ledger.SetDiscountAsync(id, percent, actor, Guid.NewGuid(), default)).Error);
+        var discounted = (await ledger.FindAsync(id, default))!;
+        Assert.Equal(12500, discounted.Discount!.Amount);
+        Assert.Equal(87500, discounted.Due);
+        Assert.Equal(100000, discounted.DiscountBase);
+
+        var fixedAmount = new SetInvoiceDiscount(day, "VND", 20000, discounted.Version, discounted.DiscountBase);
+        Assert.Null((await ledger.SetDiscountAsync(id, fixedAmount, actor, Guid.NewGuid(), default)).Error);
+        var combined = (await ledger.FindAsync(id, default))!;
+        Assert.Equal("VND", combined.Discount!.Mode);
+        Assert.Equal(80000, combined.Due);
+        Assert.Equal(-20000, combined.Adjustments.Sum(row => row.Amount));
+        Assert.Null((await ledger.CollectAsync(id, new(day, "TIEN_MAT", 80000, 100000, null), actor, Guid.NewGuid(), default)).Error);
+        Assert.Equal("billing.invoice.discount_locked", (await ledger.SetDiscountAsync(id,
+            fixedAmount with { Value = 10000, Version = combined.Version }, actor, Guid.NewGuid(), default)).Error);
+        var paid = (await ledger.FindAsync(id, default))!;
+        var receipt = Assert.Single(paid.Documents, document => document.Kind == "PHIEU_THU");
+        using var snapshot = JsonDocument.Parse((await ledger.DocumentAsync(receipt.Id, default))!);
+        Assert.Equal(20000, snapshot.RootElement.GetProperty("discount").GetProperty("amount").GetDecimal());
+        var totals = await Restaurant.Modules.Billing.Infrastructure.BillingDayTotals.ReadAsync(
+            scope.ServiceProvider.GetRequiredService<BillingDbContext>(), day, default);
+        Assert.Equal(-20000, totals.Adjustments);
+    }
+
+    [SqlServerFact]
     public async Task Two_cashiers_cannot_overcollect_and_replay_does_not_issue_another_receipt()
     {
         var invoice = (await ChargeAsync(Batch())).InvoiceId!.Value;
@@ -122,6 +157,34 @@ public sealed class PhuongWeekThreeSqlServerTests : IAsyncLifetime
         using var doc = JsonDocument.Parse((await ledger.DocumentAsync(receipt.Id, default))!);
         Assert.Equal(winner.Result.ResourceId, doc.RootElement.GetProperty("payment").GetProperty("id").GetInt64());
         Assert.Equal("Test kitchen", doc.RootElement.GetProperty("storeName").GetString());
+    }
+
+    [SqlServerFact]
+    public async Task Checkout_rejects_insufficient_tender_and_completes_with_cash_and_transfer()
+    {
+        var id = (await ChargeAsync(Batch())).InvoiceId!.Value;
+        await using var scope = services.CreateAsyncScope();
+        var ledger = scope.ServiceProvider.GetRequiredService<IBillingLedger>();
+        var insufficient = await ledger.CollectAsync(id, new(day, "TIEN_MAT", 100000, 99999, null), actor, Guid.NewGuid(), default);
+        Assert.NotNull(insufficient.Error);
+        Assert.Empty((await ledger.FindAsync(id, default))!.Payments);
+
+        var cash = await ledger.CollectAsync(id, new(day, "TIEN_MAT", 40000, 50000, null), actor, Guid.NewGuid(), default);
+        Assert.Null(cash.Error);
+        var transfer = await ledger.CollectAsync(id, new(day, "CHUYEN_KHOAN", 60000, null, "TEST-CHECKOUT"), actor, Guid.NewGuid(), default);
+        Assert.Null(transfer.Error);
+        var pending = (await ledger.FindAsync(id, default))!;
+        Assert.Equal(60000, pending.Due);
+        Assert.Equal(40000, pending.NetCollected);
+        Assert.Equal(60000, pending.Reserved);
+
+        var confirmed = await ledger.DecideAsync(id, transfer.ResourceId!.Value, new(day), true, actor, Guid.NewGuid(), default);
+        Assert.Null(confirmed.Error);
+        var finished = (await ledger.FindAsync(id, default))!;
+        Assert.Equal(0, finished.Due);
+        Assert.Equal(100000, finished.NetCollected);
+        Assert.Equal(10000, finished.Payments.Single(x => x.Method == "TIEN_MAT").Change);
+        Assert.Equal(2, finished.Documents.Count(x => x.Kind == "PHIEU_THU"));
     }
 
     [SqlServerFact]
@@ -209,11 +272,13 @@ public sealed class PhuongWeekThreeSqlServerTests : IAsyncLifetime
                 new Dictionary<string, string?> { ["ConnectionStrings:Restaurant"] = config.GetConnectionString("Restaurant") })));
         using var client = factory.CreateClient();
         await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SalesDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.MigrateAsync();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser<Guid>>>();
         async Task LoginAsync(string role)
         {
-            var user = new IdentityUser<Guid> { Id = Guid.NewGuid(), UserName = "week-three-" + role, Email = $"week-three-{role}@example.invalid" };
+            var userName = $"week-three-{role}-{Guid.NewGuid():N}";
+            var user = new IdentityUser<Guid> { Id = Guid.NewGuid(), UserName = userName, Email = userName + "@example.invalid" };
             var password = "Aa1!" + Guid.NewGuid().ToString("N");
             Assert.True((await users.CreateAsync(user, password)).Succeeded);
             if (role != "NoRole") Assert.True((await users.AddToRoleAsync(user, role)).Succeeded);
@@ -232,11 +297,29 @@ public sealed class PhuongWeekThreeSqlServerTests : IAsyncLifetime
         var cash = new CollectPayment(day, "TIEN_MAT", 30000, 50000, null);
         var waiver = new WaiveBalance(day, 70000, "Kiểm thử");
         var flag = new AvailabilityChange(day, "ITEM", Guid.NewGuid(), true);
+        var initial = (await scope.ServiceProvider.GetRequiredService<IBillingLedger>().FindAsync(invoice, default))!;
+        async Task<HttpResponseMessage> DiscountAsync(SetInvoiceDiscount body)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Put, $"/api/billing/invoices/{invoice}/discount")
+            {
+                Content = JsonContent.Create(body)
+            };
+            message.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            return await client.SendAsync(message);
+        }
+        var discount = new SetInvoiceDiscount(day, "PERCENT", 10, initial.Version, initial.DiscountBase);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/public/menu")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await PostAsync("payments", cash)).StatusCode);
         await LoginAsync("NoRole");
+        Assert.Equal(HttpStatusCode.Forbidden, (await DiscountAsync(discount)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/catalog/availability", flag)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostAsync("payments", cash, Guid.NewGuid())).StatusCode);
+        await LoginAsync("Staff");
+        Assert.Equal(HttpStatusCode.OK, (await DiscountAsync(discount)).StatusCode);
+        var reduced = (await client.GetFromJsonAsync<InvoiceView>($"/api/billing/invoices/{invoice}"))!;
+        Assert.Equal(90000, reduced.Due);
+        await LoginAsync("Manager");
+        Assert.Equal(HttpStatusCode.OK, (await DiscountAsync(discount with { Value = 0, Version = reduced.Version })).StatusCode);
         await LoginAsync("Staff");
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync("payments", cash)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await PostAsync("payments", cash, Guid.NewGuid())).StatusCode);

@@ -13,7 +13,9 @@ test("a closed session loses guest access while the public menu stays readable",
         r.fulfill({ status: 401, json: { code: "qr.token.revoked" } }),
     );
     await page.goto("/guest/T04#j=invite");
-    await expect(page.getByRole("status")).toContainText("Phiên bàn đã đóng");
+    await expect(page.getByRole("status")).toContainText(
+        "Phiên gọi món đã kết thúc",
+    );
     await expect(
         page.getByRole("heading", { name: "Trà đào · Ly" }),
     ).toBeVisible();

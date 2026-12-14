@@ -16,7 +16,37 @@ export type SeatingSession = {
 export type SeatingTable = CatalogEntry & {
     areaId: string;
     session: SeatingSession | null;
+    status?: TableStatus;
 };
+
+export type TableStatus = "unused" | "free" | "occupied";
+export const tableStatusLabels: Record<TableStatus, string> = {
+    unused: "Chưa sử dụng",
+    free: "Đang trống",
+    occupied: "Đang sử dụng",
+};
+
+export function tableStatus(
+    table: Pick<SeatingTable, "session" | "status">,
+): TableStatus {
+    if (!table.session) return "unused";
+    return table.status === "occupied" ? "occupied" : "free";
+}
+
+export function readTableStatus(status: string, session: unknown): TableStatus {
+    if (!session && status === "CHUA_SU_DUNG") return "unused";
+    if (session && status === "TRONG") return "free";
+    if (session && status === "DANG_DUNG") return "occupied";
+    throw new SeatingFailure("invalidResponse");
+}
+
+export function tableElementId(id: string) {
+    return `seating-table-${id}`;
+}
+
+export function tableLink(id: string | number) {
+    return `/tables?tableId=${encodeURIComponent(id)}#${encodeURIComponent(tableElementId(String(id)))}`;
+}
 
 export type SeatingBoard = {
     areas: readonly SeatingArea[];
@@ -61,7 +91,8 @@ const messages = {
     invalidInput: "Kiểm tra lại các trường bắt buộc và độ dài nội dung.",
     areaHasTables:
         "Hãy chuyển hoặc xóa các bàn đang hoạt động trong khu vực trước.",
-    tableOccupied: "Bàn đang dùng. Hãy chọn bàn trống hoặc tải lại sơ đồ.",
+    tableOccupied:
+        "Bàn đã có phiên. Hãy chọn bàn chưa sử dụng hoặc tải lại sơ đồ.",
     stale: "Dữ liệu đã thay đổi. Hãy đóng biểu mẫu và tải lại sơ đồ.",
 } as const;
 

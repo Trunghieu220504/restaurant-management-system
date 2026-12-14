@@ -22,6 +22,8 @@ Giá là số nguyên VND từ 0 đến `Number.MAX_SAFE_INTEGER`. Mã món/bi�
 
 PUT thực thể gửi nguyên `version` Base64 do server trả về; phiên bản cũ trả 409 `catalog.concurrency.conflict`. Gắn nhóm gửi `{ minSelections, maxSelections }`, yêu cầu `0 <= min <= max`, `1 <= max <= số lựa chọn đang sử dụng`. Dữ liệu ghi được kiểm tra trong transaction Serializable. Không xóa cứng thực thể; PUT `active: false` để ngừng sử dụng. Không thể ngừng lựa chọn nếu làm sai giới hạn của nhóm đã gắn.
 
+Nhóm món còn món đang sử dụng trả `409 catalog.group.has_active_items`. Nhóm tùy chọn hoặc topping còn gắn với món trả `409 catalog.option_group.in_use` và cần gỡ khỏi món trước khi ngừng sử dụng.
+
 Lỗi nghiệp vụ trả ProblemDetails có `code`: 400 `catalog.input.invalid`, `catalog.selection.invalid`; 404 các mã kết thúc `.not_found`; 409 mã trùng, thực thể ngừng sử dụng, lựa chọn còn cần cho giới hạn hoặc xung đột phiên bản. Frontend giữ bản nháp khi ghi bị từ chối và tải lại GET sau khi ghi thành công. Nếu ghi thành công nhưng GET lỗi, không gửi lại POST tự động.
 
 Ảnh món hiện là chỗ trống. Cờ hết món không thuộc BAO-2.2; không có nút giả cập nhật trạng thái bếp/QR. Khi cờ hết món đổi thật, Catalog phát sự kiện `catalog.availability_changed` cho màn hình vận hành: xem `docs/api/catalog-availability-realtime.md`.

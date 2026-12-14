@@ -1,12 +1,21 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import {
+    isWaitingForRefresh,
+    subscribeToRefreshWait,
+} from "@/lib/auth/auth-client";
 import { useRouter } from "next/navigation";
 import { useAuth } from "./auth-provider";
 
 export function AuthGuard({ children }: { children: ReactNode }) {
     const { isAuthenticated, isLoading } = useAuth();
     const router = useRouter();
+    const waiting = useSyncExternalStore(
+        subscribeToRefreshWait,
+        isWaitingForRefresh,
+        () => false,
+    );
 
     useEffect(() => {
         if (!isLoading && !isAuthenticated) {
@@ -27,7 +36,9 @@ export function AuthGuard({ children }: { children: ReactNode }) {
                             Đang khôi phục phiên đăng nhập...
                         </h3>
                         <p className="text-xs text-slate-500">
-                            Đang kiểm tra refresh token và phân quyền hệ thống
+                            {waiting
+                                ? "Máy chủ đang bận. Hệ thống sẽ tự kết nối lại."
+                                : "Đang kiểm tra quyền truy cập."}
                         </p>
                     </div>
                     <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
@@ -49,5 +60,21 @@ export function AuthGuard({ children }: { children: ReactNode }) {
         );
     }
 
-    return <>{children}</>;
+    return (
+        <>
+            <div inert={waiting} className="contents">
+                {children}
+            </div>
+            {waiting && (
+                <div
+                    role="status"
+                    className="fixed inset-0 z-50 grid place-items-center bg-black/30"
+                >
+                    <p className="rounded-lg bg-white p-4 text-slate-900">
+                        Máy chủ đang bận. Hệ thống sẽ tự kết nối lại.
+                    </p>
+                </div>
+            )}
+        </>
+    );
 }

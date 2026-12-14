@@ -1,10 +1,13 @@
 "use client";
 import Link from "next/link";
+import { SepayReviews } from "@/features/billing/sepay-reviews";
+import { LiveQueryScope } from "@/lib/realtime/live-query";
 import {
     ArrowUpRight,
     BarChart2,
     CalendarDays,
     ChefHat,
+    ClipboardList,
     Users,
     UserRound,
     QrCode,
@@ -61,7 +64,25 @@ export default function MorePage() {
                     <p>Các công cụ và thông tin dành cho {user?.userName}.</p>
                 </div>
             </header>
+            {user?.roles.includes("Manager") && (
+                <LiveQueryScope key={user.id}>
+                    <SepayReviews />
+                </LiveQueryScope>
+            )}
             <div className="tools-grid">
+                {user?.roles.includes("Manager") && (
+                    <Link className="tool-card" href="/billing-audit">
+                        <span className="tool-icon">
+                            <ClipboardList aria-hidden="true" size={24} />
+                        </span>
+                        <ArrowUpRight
+                            aria-hidden="true"
+                            className="tool-arrow"
+                            size={20}
+                        />
+                        <h2>Nhật ký Billing</h2>
+                    </Link>
+                )}
                 {items
                     .filter((item) => canAccess(item.href, can))
                     .map(({ href, label, description, icon: Icon }) => (

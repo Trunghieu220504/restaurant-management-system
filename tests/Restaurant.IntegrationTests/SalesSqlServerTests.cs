@@ -3,6 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Infrastructure.Persistence;
 using Xunit;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Restaurant.Api.Modules;
+using Restaurant.Modules.Seating.Application;
 
 namespace Restaurant.IntegrationTests;
 
@@ -46,7 +50,13 @@ public sealed class SalesSqlServerTests : IAsyncLifetime
             .UseSqlServer(ApiFactory.ConnectionString).Options);
         Assert.Equal(5, db.Model.GetEntityTypes().Count()); // four business tables plus the technical Outbox (HIE-3.0)
         Assert.Equal(
-            ["20261118103333_InitialSales", "20261119025424_AddSalesOutbox", "20261119035517_SalesCatalogGuidIds"],
+            [
+                "20261118103333_InitialSales",
+                "20261119025424_AddSalesOutbox",
+                "20261119035517_SalesCatalogGuidIds",
+                "20261206120741_AddOrderWorkspaceDetails",
+                "20261211000100_GuestCarts"
+            ],
             db.Database.GetMigrations());
         Assert.All(db.Model.GetEntityTypes().SelectMany(entity => entity.GetForeignKeys()), fk =>
         {
@@ -59,6 +69,41 @@ public sealed class SalesSqlServerTests : IAsyncLifetime
     }
 
     // ---- D-10: one open order per session ----
+
+    [SqlServerFact]
+    public async Task Seating_activity_reads_only_confirmed_visits_and_keeps_them_in_use_after_order_close()
+    {
+        await using var db = CreateContext();
+        DonHang Create(long sessionId)
+        {
+            var order = DonHang.Create($"STATE-{sessionId}", OrderTypes.DineIn, Day, sessionId, null, null, Staff, Now).Value!;
+            Assert.True(order.AddBatch(BatchSource.Staff, null, Staff, Guid.NewGuid(), [Burger()], Now).Succeeded);
+            db.Orders.Add(order);
+            return order;
+        }
+        _ = Create(7);
+        var rejected = Create(8);
+        Assert.True(rejected.RejectBatch(1, Staff, "Rejected", Now).Succeeded);
+        var canceled = Create(9);
+        Assert.True(canceled.CancelBatch(1).Succeeded);
+        var confirmed = Create(10);
+        Assert.True(confirmed.ConfirmBatch(1, Staff, Now).Succeeded);
+        Assert.True(confirmed.Close(Now.AddMinutes(1)).Succeeded);
+        var outside = Create(11);
+        Assert.True(outside.ConfirmBatch(1, Staff, Now).Succeeded);
+        await db.SaveChangesAsync();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ConnectionStrings:Restaurant"] = connectionString }).Build());
+        services.AddRestaurantModules();
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var lookup = scope.ServiceProvider.GetRequiredService<ISessionActivityLookup>();
+        var active = await lookup.ConfirmedSessionIdsAsync([7, 8, 9, 10], default);
+        Assert.Equal([10L], active.Order().ToArray());
+        Assert.Empty(await lookup.ConfirmedSessionIdsAsync([], default));
+    }
 
     [SqlServerFact]
     public async Task Concurrent_orders_for_one_session_allow_exactly_one_open_order()

@@ -29,16 +29,17 @@ test("a read-only grant is sent to the menu without enabling order submission", 
     );
     await page.goto("/guest/T01#j=one");
     await expect.poll(() => menuHeaders.some(Boolean)).toBe(true);
-    await page
-        .getByRole("button", { name: "Chọn", exact: true })
-        .first()
-        .click();
     await expect(
-        page.getByRole("button", { name: "Gửi đợt gọi món" }),
+        page.getByRole("button", { name: "Chọn", exact: true }).first(),
     ).toBeDisabled();
+    await expect(
+        page.getByRole("button", { name: "Xác nhận đặt món" }),
+    ).toHaveCount(0);
     revoked = true;
     await page.clock.fastForward(21000);
-    await expect(page.getByRole("status")).toContainText("Phiên bàn đã đóng");
+    await expect(page.getByRole("status")).toContainText(
+        "Phiên gọi món đã kết thúc",
+    );
     await expect.poll(() => menuHeaders.at(-1)).toBeUndefined();
     await expect(page.getByText(/Giỏ món/)).toHaveCount(0);
 });

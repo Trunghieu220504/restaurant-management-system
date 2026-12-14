@@ -26,7 +26,16 @@ describe("route permissions", () => {
             "/kitchen",
         );
         expect(homeForPermissions(granted("fulfillment.bar.process"))).toBe(
-            "/kitchen",
+            "/bar",
+        );
+        expect(canAccess("/bar", granted("fulfillment.kitchen.process"))).toBe(
+            false,
+        );
+        expect(canAccess("/service", granted("seating.sessions.manage"))).toBe(
+            false,
+        );
+        expect(homeForPermissions(granted("fulfillment.portions.serve"))).toBe(
+            "/service",
         );
         expect(homeForPermissions(granted())).toBe("/profile");
         expect(

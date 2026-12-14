@@ -88,7 +88,7 @@ Nguồn: `Reply` trong [SalesEndpoints.cs](../../src/Modules/Sales/Restaurant.Mo
 
 ### Đơn và đợt món của nhân viên (`/api/sales/orders`)
 
-Quy tắc: `404` cho `sales.order.not_found` và `sales.batch.not_found`; `409` cho bốn mã trạng thái ghi trong bảng; **mọi mã khác,
+Quy tắc: `404` cho `sales.order.not_found` và `sales.batch.not_found`; `409` cho các mã trạng thái ghi trong bảng; **mọi mã khác,
 kể cả mã của Catalog, SalesDay và Seating đi qua, là `400`**.
 
 | `code` | HTTP | Khi nào |
@@ -103,6 +103,8 @@ kể cả mã của Catalog, SalesDay và Seating đi qua, là `400`**.
 | `sales.pricing.changed` | 400 | Lúc xác nhận, giá hiện tại của Catalog khác giá đã chốt khi đặt; đợt không được xác nhận, hãy tạo đợt mới. |
 | `sales.order.not_found`, `sales.batch.not_found` | 404 | Không có đối tượng. |
 | `sales.order.not_open` | 409 | Đơn đã đóng hoặc hủy. |
+| `sales.order.has_invoice` | 409 | Đơn đã có hóa đơn. Dùng luồng hủy hóa đơn, điều chỉnh hoặc hoàn tiền. |
+| `sales.order.has_active_portions` | 409 | Không thể hủy đơn còn phần món đã xác nhận chưa được hủy. |
 | `sales.order.session_has_open_order` | 409 | Phiên đã có đơn mở. |
 | `sales.order.changed` | 409 | Đơn bị người khác đổi cùng lúc; tải lại rồi thử lại. |
 | `sales.batch.not_pending` | 409 | Xác nhận, từ chối hoặc hủy một đợt không còn chờ xác nhận. |
@@ -129,16 +131,19 @@ Nguồn: [GuestOrders.cs](../../src/Host/Restaurant.Api/Modules/GuestOrders.cs).
 | Endpoint | `code` | HTTP |
 |---|---|---|
 | Gửi đợt | `sales.order.not_open`, `sales.order.changed`, `sales.order.session_has_open_order` | 409 |
+| Gửi đợt | `sales.batch.guest_needs_session` (đợt của khách chỉ áp dụng cho đơn tại bàn) | 400 |
 | Gửi đợt | mọi mã khác (`sales.batch.line_invalid` kèm `lineErrors[]`, `sales.input.invalid`, ngày bán không mở, phiên đã đóng) | 400 |
+| Gửi đợt | `sales.batch.guest_batch_limit` | 400 khi vượt 30 phần trong một đợt. |
+| Gửi đợt | `sales.batch.guest_item_limit` | 400 khi một món vượt 10 phần, tính gộp các biến thể. |
 | Theo dõi đợt | `sales.batch.not_found` (đợt của khách khác, kể cả cùng bàn, cũng là 404) | 404 |
 | Hủy đợt | `sales.batch.not_found` | 404 |
-| Hủy đợt | `sales.batch.not_pending`, `sales.order.not_open`, `sales.order.changed`, `salesday.day.not_open` | 409 |
+| Hủy đợt | `sales.batch.guest_read_only` (khách không được thay đổi đợt đã gửi, kể cả khi chờ xác nhận), `salesday.day.not_open` | 409 |
 | Hủy đợt | mọi mã khác | 400 |
 
 Gửi đợt thiếu hoặc sai `Idempotency-Key` bị coi là dữ liệu sai (`400`).
 
-Mã `sales.order.has_pending_batches`, `sales.order.has_active_portions` và `sales.batch.guest_needs_session` có trong domain nhưng
-chưa có endpoint nào đưa tới chúng (đóng đơn chưa có API), nên hiện chưa xuất hiện trong phản hồi.
+Khi gọi `POST /api/billing/orders/{orderId}/close`, mã `sales.order.has_pending_batches` trả 409 nếu còn đợt chờ xác nhận.
+Mã `sales.order.processing_incomplete` trả 409 nếu còn món hoặc sự cố chưa xử lý xong. Mã `sales.order.changed` trả 409 khi cần thử lại do dữ liệu hoặc khóa đơn vừa thay đổi.
 
 ## 4. Fulfillment
 

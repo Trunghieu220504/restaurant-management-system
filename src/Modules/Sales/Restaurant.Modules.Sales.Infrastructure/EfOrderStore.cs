@@ -34,6 +34,12 @@ internal sealed class EfOrderStore(SalesDbContext db, IBusinessAudit audit) : IO
                 .Select(x => (long?)x.Id)
                 .SingleOrDefaultAsync(ct);
 
+        public Task<DonHang?> FindByInitialBatchKeyAsync(Guid key, CancellationToken ct) =>
+            (from batch in db.Batches.AsNoTracking()
+             join order in db.Orders.AsNoTracking() on batch.DonHangId equals order.Id
+             where batch.KhoaYeuCau == key && batch.SoDot == 1 && order.DauVanTayTao != null
+             select order).SingleOrDefaultAsync(ct);
+
         public async Task<GuestBatchReceipt?> FindGuestBatchAsync(GuestSalesSession session, Guid requestKey, CancellationToken ct)
         {
             var previous = await (from batch in db.Batches.AsNoTracking()
@@ -117,7 +123,8 @@ internal sealed class EfOrderStore(SalesDbContext db, IBusinessAudit audit) : IO
                         _ => "sales.batch.cancelled"
                     };
                     await audit.AppendAsync(new("Sales", action, "DotGoiMon", batch.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        created ? batch.NguoiTaoId : batch.NguoiXacNhanId, day, batch.LyDoTuChoi), ct);
+                        created ? batch.NguoiTaoId : batch.NguoiXacNhanId, day, batch.LyDoTuChoi,
+                        ResolveActor: !created || batch.QuyenTruyCapKhachId is null), ct);
                 }
             }
             catch (DbUpdateConcurrencyException ex)
@@ -128,7 +135,8 @@ internal sealed class EfOrderStore(SalesDbContext db, IBusinessAudit audit) : IO
             {
                 throw new StoreConflictException(StoreConflict.OpenOrderForSession, ex);
             }
-            catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("IX_DonHang_MaDon", StringComparison.OrdinalIgnoreCase) == true)
+            catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("IX_DonHang_MaDon", StringComparison.OrdinalIgnoreCase) == true ||
+                ex.InnerException?.Message.Contains("IX_DotGoiMon_KhoaYeuCau", StringComparison.OrdinalIgnoreCase) == true)
             {
                 throw new StoreConflictException(StoreConflict.ConcurrentChange, ex);
             }

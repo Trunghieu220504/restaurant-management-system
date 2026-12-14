@@ -37,7 +37,7 @@
 .header h1 {
     font-size: clamp(22px, 2.2vw, 30px);
     font-weight: 750;
-    letter-spacing: -0.035em;
+    letter-spacing: 0;
 }
 .titleIcon {
     display: grid;
@@ -45,8 +45,8 @@
     width: 42px;
     height: 42px;
     border-radius: 13px;
-    color: #bd323c;
-    background: #fce8e9;
+    color: var(--workspace-danger);
+    background: var(--workspace-danger-bg);
 }
 .page :where(button, .header a) {
     display: inline-flex;
@@ -55,9 +55,9 @@
     gap: 7px;
     padding: 9px 13px;
     min-height: 38px;
-    background: white;
+    background: var(--card);
     color: var(--ink);
-    border: 1px solid #ccd9d5;
+    border: 1px solid var(--border);
     border-radius: 9px;
     font-weight: 600;
     font-size: 13px;
@@ -68,7 +68,7 @@
     height: 15px;
 }
 .page :where(button:not(:disabled), .header a):hover {
-    background: #f1f6f4;
+    background: var(--workspace-soft);
     border-color: #8daaa1;
 }
 .page button:disabled {
@@ -89,7 +89,7 @@
 .cart {
     border: 1px solid var(--line);
     border-radius: 16px;
-    background: #fff;
+    background: var(--card);
     box-shadow: 0 2px 6px #163d2710;
 }
 .panel {
@@ -99,7 +99,7 @@
     font-size: 18px;
     line-height: 1.35;
     font-weight: 700;
-    letter-spacing: -0.025em;
+    letter-spacing: 0;
 }
 .panel h2 {
     margin-bottom: 16px;
@@ -107,7 +107,7 @@
 .page h2 svg {
     width: 19px;
     height: 19px;
-    color: #287366;
+    color: var(--workspace-accent);
 }
 .page h3,
 .page h4 {
@@ -125,9 +125,9 @@
     height: 42px;
     margin-top: 5px;
     padding: 0 11px;
-    border: 1px solid #cfdad7;
+    border: 1px solid var(--border);
     border-radius: 8px;
-    background: white;
+    background: var(--card);
     color: var(--ink);
     font: inherit;
     font-size: 14px;
@@ -145,7 +145,7 @@
     gap: 12px;
 }
 .destination {
-    background: #f3f7f5;
+    background: var(--workspace-soft);
     border-radius: 10px;
     padding: 13px;
 }
@@ -214,8 +214,8 @@
     width: 46px;
     height: 44px;
     border-radius: 10px;
-    background: #faf0e1;
-    color: #94642f;
+    background: var(--workspace-warning-bg);
+    color: var(--workspace-gold);
     overflow: hidden;
 }
 .dishIcon img {
@@ -227,7 +227,7 @@
     width: 23px;
     height: 23px;
     border-radius: 50%;
-    background: #edf4f1;
+    background: var(--workspace-soft);
     color: var(--primary);
 }
 .product small,
@@ -243,7 +243,7 @@
     line-height: 1.4;
 }
 .price {
-    color: #146558;
+    color: var(--workspace-accent);
     margin-top: auto;
     padding-top: 5px;
     font-variant-numeric: tabular-nums;
@@ -279,7 +279,7 @@
     font-size: 12px;
 }
 .emptyCart svg {
-    color: #77978b;
+    color: var(--muted-foreground);
     margin-bottom: 4px;
 }
 .emptyCart strong {
@@ -304,7 +304,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-top: 1px dashed #cad9d1;
+    border-top: 1px dashed var(--border);
     padding: 14px 0;
 }
 .total strong {
@@ -323,7 +323,7 @@
 }
 .page .submit:not(:disabled):hover,
 .page dialog button[type="submit"]:hover {
-    background: #0c4d49;
+    background: var(--primary);
 }
 .portion {
     border-top: 1px solid var(--line);
@@ -331,8 +331,8 @@
     margin-top: 12px;
 }
 .code {
-    color: #216052;
-    background: #e9f4ee;
+    color: var(--workspace-accent);
+    background: var(--workspace-accent-soft);
     padding: 5px 8px;
     border-radius: 6px;
     font-weight: 700;
@@ -343,12 +343,12 @@
     gap: 2px;
 }
 .page .cancel {
-    color: #a43840;
+    color: var(--workspace-danger);
 }
 .editForm,
 .panel article form {
     margin-top: 12px;
-    background: #f5f8f7;
+    background: var(--workspace-soft);
     padding: 12px;
     border-radius: 10px;
     display: flex;
@@ -369,7 +369,7 @@
 .page > [role="status"] {
     padding: 10px 14px;
     border-radius: 8px;
-    background: #fff2ef;
+    background: var(--workspace-danger-bg);
     color: #96352c;
 }
 .page > [role="status"] {

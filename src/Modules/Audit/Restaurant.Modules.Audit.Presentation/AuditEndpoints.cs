@@ -28,10 +28,10 @@ public static class AuditEndpoints
     private static async Task<Results<Ok<AuditLogPage>, ProblemHttpResult>> ReadAsync(
         HttpContext context, IAuditQueries queries, CancellationToken cancellationToken,
         string? actorId = null, string? entityType = null, string? entityId = null,
-        string? fromUtc = null, string? toUtc = null, string? page = null, string? pageSize = null)
+        string? fromUtc = null, string? toUtc = null, string? page = null, string? pageSize = null, string? sourceModule = null)
     {
         context.Response.Headers.CacheControl = "no-store";
-        string[] allowed = ["actorId", "entityType", "entityId", "fromUtc", "toUtc", "page", "pageSize"];
+        string[] allowed = ["actorId", "entityType", "entityId", "fromUtc", "toUtc", "page", "pageSize", "sourceModule"];
         var valid = context.Request.Query.All(x => allowed.Contains(x.Key, StringComparer.Ordinal) && x.Value.Count == 1);
         Guid? actor = null;
         if (actorId is not null)
@@ -44,7 +44,7 @@ public static class AuditEndpoints
         var size = 20;
         if (page is not null) valid &= int.TryParse(page, NumberStyles.None, CultureInfo.InvariantCulture, out pageNumber);
         if (pageSize is not null) valid &= int.TryParse(pageSize, NumberStyles.None, CultureInfo.InvariantCulture, out size);
-        var query = new AuditLogQuery(actor, entityType, entityId, from, to, pageNumber, size);
+        var query = new AuditLogQuery(actor, entityType, entityId, from, to, pageNumber, size, sourceModule);
         if (!valid || !query.IsValid)
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest,
                 title: "Invalid audit query.", extensions: new Dictionary<string, object?> { ["code"] = "audit.query.invalid" });

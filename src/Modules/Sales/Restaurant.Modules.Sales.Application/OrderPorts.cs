@@ -1,5 +1,6 @@
 using Restaurant.Modules.Sales.Domain;
 using Restaurant.Modules.Sales.Contracts;
+using Restaurant.Modules.Seating.Contracts;
 
 namespace Restaurant.Modules.Sales.Application;
 
@@ -8,11 +9,25 @@ namespace Restaurant.Modules.Sales.Application;
 public interface IOrderCommands
 {
     Task<ServiceResult<OrderView>> CreateOrderAsync(CreateOrderCommand command, CancellationToken ct);
+    Task<ServiceResult<OrderView>> CreateWithBatchAsync(PlaceOrderRequest request, Guid actor, Guid key, CancellationToken ct);
     Task<ServiceResult<BatchView>> AddBatchAsync(AddBatchCommand command, CancellationToken ct);
     Task<ServiceResult<BatchView>> CancelBatchAsync(CancelBatchCommand command, CancellationToken ct);
     Task<ServiceResult<BatchView>> ConfirmBatchAsync(ConfirmBatchCommand command, CancellationToken ct);
     Task<ServiceResult<BatchView>> RejectBatchAsync(RejectBatchCommand command, CancellationToken ct);
 }
+public sealed record CancelOrderRequest(string? Reason);
+public sealed record OrderCancellationView(long OrderId, string Status);
+
+public interface ICancelPendingOrder
+{
+    Task<ServiceResult<OrderCancellationView>> CancelAsync(long orderId, Guid actor, CancelOrderRequest request, CancellationToken ct);
+}
+
+public interface IOrderSessionLock
+{
+    Task<SessionCheckResult> LockOpenAsync(long sessionId, CancellationToken ct);
+}
+
 public interface IOrderStore
 {
     Task<IOrderTransaction> BeginAsync(CancellationToken ct);
@@ -33,6 +48,8 @@ public interface IOrderTransaction : IAsyncDisposable
 
     /// <summary>Id of the open order of a table session, or null when the session has none.</summary>
     Task<long?> FindOpenOrderIdBySessionAsync(long sessionId, CancellationToken ct);
+
+    Task<DonHang?> FindByInitialBatchKeyAsync(Guid key, CancellationToken ct);
 
     Task<GuestBatchReceipt?> FindGuestBatchAsync(GuestSalesSession session, Guid requestKey, CancellationToken ct);
 

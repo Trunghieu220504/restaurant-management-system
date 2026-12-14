@@ -46,6 +46,9 @@ public sealed class CatalogMenu(CatalogDbContext db) : ICatalogMenu
             var row = await db.Set<NhomMon>().SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Fail<MenuGroupDto>(CatalogErrors.GroupNotFound);
             if (!row.Version.SequenceEqual(version)) return Fail<MenuGroupDto>(CatalogErrors.ConcurrencyConflict);
+            if (row.HoatDong && !request.Active &&
+                await db.Set<Mon>().AnyAsync(item => item.NhomMonId == id && item.HoatDong, ct))
+                return Fail<MenuGroupDto>(CatalogErrors.GroupHasActiveItems);
             row.Ten = request.Name.Trim();
             row.ThuTu = request.SortOrder;
             row.HoatDong = request.Active;
@@ -156,6 +159,9 @@ public sealed class CatalogMenu(CatalogDbContext db) : ICatalogMenu
             var row = await db.Set<NhomTuyChon>().SingleOrDefaultAsync(x => x.Id == id, ct);
             if (row is null) return Fail<OptionGroupDto>(CatalogErrors.OptionGroupNotFound);
             if (!row.Version.SequenceEqual(version)) return Fail<OptionGroupDto>(CatalogErrors.ConcurrencyConflict);
+            if (row.HoatDong && !request.Active &&
+                await db.Set<MonNhomTuyChon>().AnyAsync(link => link.NhomTuyChonId == id, ct))
+                return Fail<OptionGroupDto>(CatalogErrors.OptionGroupInUse);
             row.Ten = request.Name.Trim();
             row.Loai = request.Type;
             row.HoatDong = request.Active;

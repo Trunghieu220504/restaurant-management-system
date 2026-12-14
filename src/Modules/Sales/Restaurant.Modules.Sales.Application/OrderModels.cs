@@ -13,12 +13,16 @@ public sealed record AddBatchCommand(
 /// <summary>One portion asked for. A line is one portion; two plates of the same dish are two lines.</summary>
 public sealed record BatchLine(Guid MenuItemId, Guid VariantId, IReadOnlyList<Guid>? OptionIds, string? Note);
 
+public sealed record PlaceOrderRequest(string? Type, long? SessionId, Guid? BusinessDayId, string? CustomerName,
+    string? CustomerPhone, string? Note, IReadOnlyList<BatchLine>? Lines);
+
 public sealed record CancelBatchCommand(long OrderId, int BatchNumber);
 public sealed record ConfirmBatchCommand(long OrderId, int BatchNumber, Guid Actor);
 public sealed record RejectBatchCommand(long OrderId, int BatchNumber, Guid Actor, string? Reason);
 
 public sealed record OrderView(
-    long Id, string Code, string Type, Guid BusinessDayId, long? SessionId, string? TableLabel, string? CustomerName, string Status);
+    long Id, string Code, string Type, Guid BusinessDayId, long? SessionId, string? TableLabel, string? CustomerName, string Status,
+    DateTimeOffset CreatedAt, string? CustomerPhone, string? Note);
 
 public sealed record BatchView(
     long OrderId, long BatchId, int Number, string Status, IReadOnlyList<PortionView> Portions, long Total);

@@ -46,6 +46,37 @@ describe("billing api", () => {
         });
     });
 
+    it("creates a SePay QR for the requested amount with an idempotency key and reopens it by code", async () => {
+        const qr = { code: "NHAHANGABC", amount: 85000, qrUrl: "https://qr" };
+        const request = vi
+            .fn()
+            .mockImplementation(() =>
+                Promise.resolve(
+                    new Response(JSON.stringify(qr), { status: 200 }),
+                ),
+            );
+        const api = createBillingApi(request);
+
+        await expect(
+            api.sepay(7, "day", 85000, "request-key"),
+        ).resolves.toEqual(qr);
+        const [path, init] = request.mock.calls[0] as [string, RequestInit];
+        expect(path).toBe("/api/billing/invoices/7/sepay");
+        expect(init.method).toBe("POST");
+        expect(init.headers).toMatchObject({
+            "Idempotency-Key": "request-key",
+        });
+        expect(JSON.parse(String(init.body))).toEqual({
+            businessDayId: "day",
+            amount: 85000,
+        });
+
+        await api.sepayQr("NHAHANG ABC");
+        expect(request.mock.calls[1][0]).toBe(
+            "/api/billing/sepay/NHAHANG%20ABC",
+        );
+    });
+
     it("surfaces backend billing errors", async () => {
         const request = vi.fn().mockResolvedValue(
             new Response(

@@ -532,7 +532,7 @@ export interface paths {
         get: operations["IdentityGetAccount"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["IdentityDeleteSubordinate"];
         options?: never;
         head?: never;
         patch?: never;
@@ -725,6 +725,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["BillingCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/billing/invoices/{id}/discount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["BillingSetInvoiceDiscount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/billing/orders/{orderId}/invoice/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BillingVoidUnpaidInvoice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3013,6 +3045,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fulfillment/incident-tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FulfillmentIncidentTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fulfillment/incidents": {
         parameters: {
             query?: never;
@@ -3071,6 +3119,22 @@ export interface paths {
         get: operations["SalesOpenOrders"];
         put?: never;
         post: operations["SalesCreateOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/orders/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesOrderDetail"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3142,6 +3206,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/guest-access/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Shared cart for the active session identified by the verified guest credential. */
+        get: operations["GuestCartRead"];
+        /** @description Add a line, edit by ID or remove by setting quantity to zero. Requires the last observed cart revision. */
+        put: operations["GuestCartChange"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/guest-access/batches": {
         parameters: {
             query?: never;
@@ -3149,7 +3231,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** @description Returns QR batches for the active table session. Requires a valid Guest credential. */
+        get: operations["GuestListBatches"];
         put?: never;
         post: operations["GuestSubmitBatch"];
         delete?: never;
@@ -3207,10 +3290,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reporting/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Manager with reporting.read only. Returns null when no business day is active. Live provisional totals; successful receipts/refunds are attributed to their execution day. No-store. May return reporting.current.busy (503). */
+        get: operations["CurrentDayKpis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/orders/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesOrderDirectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/orders/session/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesOpenOrderBySession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/orders/with-first-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesPlaceOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sales/orders/{orderId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesCancelPendingOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        GuestPayment: {
+            status: string;
+            /** Format: int64 */
+            paid: number | string;
+            /** Format: int64 */
+            due: number | string;
+        };
+        CartItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            menuItemId: string;
+            /** Format: uuid */
+            variantId: string;
+            optionIds: string[];
+            note: null | string;
+            /** Format: int32 */
+            quantity: number | string;
+            name: string;
+            variant: string;
+            options: string[];
+            /** Format: int64 */
+            unitPrice: number | string;
+        };
+        GuestCart: {
+            /** Format: uuid */
+            revision: string;
+            items: components["schemas"]["CartItem"][];
+            /** Format: int64 */
+            total: number | string;
+        };
+        CartChange: {
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            id: null | string;
+            /** Format: uuid */
+            menuItemId: string;
+            /** Format: uuid */
+            variantId: string;
+            optionIds: string[];
+            note: null | string;
+            /** Format: int32 */
+            quantity: number | string;
+        };
         ArchiveRequest: {
             version: string;
         };
@@ -3576,6 +3785,28 @@ export interface components {
             tendered: null | number | string;
             bankReference: null | string;
         };
+        SetInvoiceDiscount: {
+            /** Format: uuid */
+            businessDayId: string;
+            mode: string;
+            /** Format: double */
+            value: number | string;
+            version: string;
+            /** Format: double */
+            base: number | string;
+        };
+        InvoiceDiscountView: {
+            mode: string;
+            /** Format: double */
+            value: number | string;
+            /** Format: double */
+            amount: number | string;
+        };
+        InvoiceDisplay: {
+            tableLabel: null | string;
+            createdByName: null | string;
+            collectedByName: null | string;
+        };
         InvoiceView: {
             /** Format: int64 */
             id: number | string;
@@ -3598,8 +3829,19 @@ export interface components {
             payments: components["schemas"]["BillPayment"][];
             waivers: components["schemas"]["BillWaiver"][];
             documents: components["schemas"]["BillDocument"][];
-            paymentStatus?: null | string;
             adjustments?: components["schemas"]["BillAdjustment"][];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: uuid */
+            createdBy?: null | string;
+            display?: null | components["schemas"]["InvoiceDisplay"];
+            discount?: null | components["schemas"]["InvoiceDiscountView"];
+            /** Format: double */
+            discountBase?: number | string;
+            version?: string;
+            closed?: boolean;
+            voided?: boolean;
+            paymentStatus?: null | string;
         };
         MoneyResult: {
             /** Format: int64 */
@@ -3634,6 +3876,7 @@ export interface components {
             waivers: components["schemas"]["BillWaiver"][];
             payment: null | components["schemas"]["BillPayment"];
             refund?: null | components["schemas"]["RefundView"];
+            discount?: null | components["schemas"]["InvoiceDiscountView"];
         };
         PublicChoice: {
             /** Format: uuid */
@@ -3678,6 +3921,8 @@ export interface components {
             name: string;
             /** Format: int64 */
             price: number | string;
+            /** @default false */
+            soldOut: boolean;
         };
         TransferDecision: {
             /** Format: uuid */
@@ -4080,6 +4325,8 @@ export interface components {
             canSubmitOrders: boolean;
             /** Format: uuid */
             grantId?: null | string;
+            sessionId?: null | string;
+            storeName?: null | string;
         };
         BusinessReport: {
             /** Format: date */
@@ -4354,6 +4601,11 @@ export interface components {
             /** Format: uuid */
             actor: string;
         };
+        OrderDetailView: {
+            order: components["schemas"]["OrderView"];
+            batches: components["schemas"]["OpenOrderBatch"][];
+            context?: null | components["schemas"]["OrderDetailContext"];
+        };
         OrderView: {
             /** Format: int64 */
             id: number | string;
@@ -4366,6 +4618,10 @@ export interface components {
             tableLabel: null | string;
             customerName: null | string;
             status: string;
+            /** Format: date-time */
+            createdAt: string;
+            customerPhone: null | string;
+            note: null | string;
         };
         AddBatchCommand: {
             /** Format: int64 */
@@ -4403,7 +4659,37 @@ export interface components {
             reason: null | string;
         };
         GuestBatchRequest: {
-            lines: null | components["schemas"]["BatchLine"][];
+            lines?: null | components["schemas"]["BatchLine"][];
+            /** Format: uuid */
+            cartRevision?: null | string;
+        };
+        GuestOrderBatch: {
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            items: components["schemas"]["GuestOrderItem"][];
+            orderCode: string;
+            /** Format: int32 */
+            number: number | string;
+            status: string;
+            payment: null | components["schemas"]["GuestPayment"];
+            /** Format: int64 */
+            total: number | string;
+        };
+        GuestOrderItem: {
+            name: string;
+            variant: string;
+            status: string;
+            /** Format: int32 */
+            quantity: number | string;
+            /** Format: uuid */
+            menuItemId: string;
+            /** Format: int64 */
+            unitPrice: number | string;
+            note: null | string;
+            options: string[];
+            /** Format: int64 */
+            total: number | string;
         };
         GuestBatchReceipt: {
             id: string;
@@ -4436,6 +4722,103 @@ export interface components {
             served: number | string;
             /** Format: int32 */
             cancelled: number | string;
+        };
+        CurrentDayKpis: {
+            /** Format: uuid */
+            dayId: string;
+            /** Format: date */
+            businessDate: string;
+            status: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: double */
+            charges: number | string;
+            /** Format: double */
+            adjustments: number | string;
+            /** Format: double */
+            waivers: number | string;
+            /** Format: double */
+            netRevenue: number | string;
+            /** Format: double */
+            receipts: number | string;
+            /** Format: double */
+            refunds: number | string;
+            /** Format: double */
+            netCollected: number | string;
+            methods: components["schemas"]["CashMovement"][];
+        };
+        OrderDirectoryPage: {
+            items: components["schemas"]["OrderDirectoryItem"][];
+            /** Format: int64 */
+            filteredCount: number | string;
+            counts: components["schemas"]["OrderDirectoryCounts"];
+        };
+        OrderDirectoryItem: {
+            /** Format: int64 */
+            id: number | string;
+            code: string;
+            type: string;
+            tableLabel: null | string;
+            customerName: null | string;
+            staff: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            itemCount: number | string;
+            /** Format: double */
+            total: number | string;
+            isEstimate: boolean;
+            stage: string;
+            payment: string;
+            readyToClose: boolean;
+        };
+        OrderDirectoryCounts: {
+            /** Format: int64 */
+            total: number | string;
+            /** Format: int64 */
+            pending: number | string;
+            /** Format: int64 */
+            processing: number | string;
+            /** Format: int64 */
+            checkout: number | string;
+            /** Format: int64 */
+            completed: number | string;
+            /** Format: int64 */
+            cancelled: number | string;
+        };
+        PlaceOrderRequest: {
+            type: null | string;
+            /** Format: int64 */
+            sessionId: null | number | string;
+            /** Format: uuid */
+            businessDayId: null | string;
+            customerName: null | string;
+            customerPhone: null | string;
+            note: null | string;
+            lines: null | components["schemas"]["BatchLine"][];
+        };
+        CancelOrderRequest: {
+            reason: null | string;
+        };
+        OrderCancellationView: {
+            /** Format: int64 */
+            orderId: number | string;
+            status: string;
+        };
+        OrderDetailContext: {
+            staff: null | string;
+            currentTable: null | string;
+            portions: components["schemas"]["OrderPortionProgress"][];
+        };
+        OrderPortionProgress: {
+            /** Format: int64 */
+            portionId: number | string;
+            status: string;
+        };
+        VoidInvoiceRequest: {
+            /** Format: uuid */
+            businessDayId: string;
+            reason: null | string;
         };
     };
     responses: never;
@@ -6196,6 +6579,44 @@ export interface operations {
             };
         };
     };
+    IdentityDeleteSubordinate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     IdentitySetAccountRoles: {
         parameters: {
             query?: never;
@@ -6856,6 +7277,116 @@ export interface operations {
             };
         };
     };
+    BillingSetInvoiceDiscount: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetInvoiceDiscount"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    BillingVoidUnpaidInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                orderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     BillingWaive: {
         parameters: {
             query?: never;
@@ -6979,6 +7510,7 @@ export interface operations {
                 toUtc?: string;
                 page?: string;
                 pageSize?: string;
+                sourceModule?: string;
             };
             header?: never;
             path?: never;
@@ -7934,6 +8466,44 @@ export interface operations {
             };
         };
     };
+    FulfillmentIncidentTickets: {
+        parameters: {
+            query?: {
+                orderId?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketView"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     FulfillmentIncidents: {
         parameters: {
             query?: never;
@@ -8128,6 +8698,46 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesOrderDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDetailView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8355,6 +8965,147 @@ export interface operations {
             };
         };
     };
+    GuestCartRead: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestCart"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GuestCartChange: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CartChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestCart"];
+                };
+            };
+            /** @description Invalid selection */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Stale cart revision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GuestListBatches: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser tab ID used to select the guest's HttpOnly cookie. The ID alone does not authorize access. */
+                "X-Guest-Client"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestOrderBatch"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GuestSubmitBatch: {
         parameters: {
             query?: never;
@@ -8563,6 +9314,226 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CurrentDayKpis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentDayKpis"] | null;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesOrderDirectory: {
+        parameters: {
+            query?: {
+                q?: string;
+                type?: string;
+                stage?: string;
+                payment?: string;
+                staff?: string;
+                from?: string;
+                to?: string;
+                sort?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDirectoryPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesOpenOrderBySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDetailView"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesPlaceOrder: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesCancelPendingOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCancellationView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

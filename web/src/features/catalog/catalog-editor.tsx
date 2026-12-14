@@ -33,6 +33,9 @@ export type Editor =
     | { kind: "group"; existing?: MenuGroup }
     | { kind: "item"; existing?: MenuItem; groupId?: string }
     | { kind: "archiveItem"; existing: MenuItem }
+    | { kind: "archiveGroup"; existing: MenuGroup }
+    | { kind: "archiveOptionGroup"; existing: OptionGroup }
+    | { kind: "archiveOption"; existing: MenuOption }
     | { kind: "variant"; itemId: string; existing?: MenuVariant }
     | { kind: "optionGroup"; existing?: OptionGroup }
     | { kind: "option"; groupId: string; existing?: MenuOption }
@@ -42,6 +45,9 @@ const titles = {
     group: "nhóm món",
     item: "món ăn",
     archiveItem: "món ăn",
+    archiveGroup: "nhóm món",
+    archiveOptionGroup: "nhóm tùy chọn",
+    archiveOption: "lựa chọn",
     variant: "biến thể",
     optionGroup: "nhóm tùy chọn",
     option: "lựa chọn",
@@ -122,9 +128,15 @@ export function CatalogEditor({
             ? (editor.existing?.minSelections ?? 0)
             : 0,
     );
-    const archive = editor.kind === "archiveItem";
+    const archive =
+        editor.kind === "archiveItem" ||
+        editor.kind === "archiveGroup" ||
+        editor.kind === "archiveOptionGroup" ||
+        editor.kind === "archiveOption";
+    const archiveLabel =
+        editor.kind === "archiveItem" ? "món" : titles[editor.kind];
     const title = archive
-        ? "Xóa món " + editor.existing.name
+        ? `Xóa ${archiveLabel} ${editor.existing.name}`
         : `${existing ? "Chỉnh sửa" : editor.kind === "assignment" ? "Gắn" : "Thêm"} ${titles[editor.kind]}`;
 
     useEffect(() => {
@@ -209,6 +221,31 @@ export function CatalogEditor({
                         version,
                         active: false,
                     },
+                };
+            }
+            case "archiveGroup": {
+                const { id, name, sortOrder, version } = editor.existing;
+                return {
+                    method: "PUT",
+                    path: `groups/${id}`,
+                    body: { name, sortOrder, version, active: false },
+                };
+            }
+            case "archiveOptionGroup": {
+                const { id, name, type, version } = editor.existing;
+                return {
+                    method: "PUT",
+                    path: `option-groups/${id}`,
+                    body: { name, type, version, active: false },
+                };
+            }
+            case "archiveOption": {
+                const { id, optionGroupId, name, extraPrice, version } =
+                    editor.existing;
+                return {
+                    method: "PUT",
+                    path: `option-groups/${optionGroupId}/options/${id}`,
+                    body: { name, extraPrice, version, active: false },
                 };
             }
             case "variant":
@@ -316,9 +353,10 @@ export function CatalogEditor({
                 <fieldset className={styles.formFields} disabled={saving}>
                     {archive && (
                         <p>
-                            Món sẽ được gỡ khỏi thực đơn bán hàng và chuyển sang
-                            mục Ngừng dùng. Dữ liệu đơn hàng trước đây được lưu
-                            để tra cứu.
+                            {editor.kind === "archiveItem"
+                                ? "Món sẽ được gỡ khỏi thực đơn bán hàng và chuyển sang mục Ngừng dùng."
+                                : "Mục này sẽ được chuyển sang trạng thái Ngừng sử dụng trong thực đơn."}{" "}
+                            Dữ liệu đơn hàng trước đây được lưu để tra cứu.
                         </p>
                     )}
                     {editor.kind !== "assignment" && !archive && (
@@ -578,7 +616,9 @@ export function CatalogEditor({
                             variant="destructive"
                             disabled={saving}
                         >
-                            {saving ? "Đang xóa…" : "Xác nhận xóa món"}
+                            {saving
+                                ? "Đang xóa…"
+                                : `Xác nhận xóa ${archiveLabel}`}
                         </Button>
                     ) : (
                         <button

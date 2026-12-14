@@ -54,8 +54,15 @@ public sealed record TransferRequest(long ToTableId, string Reason);
 
 public static class BoardStatuses
 {
+    public const string Unused = "CHUA_SU_DUNG";
     public const string Free = "TRONG";
     public const string InUse = "DANG_DUNG";
+}
+
+/// <summary>Read-only Sales activity for the currently open sessions, queried in one batch.</summary>
+public interface ISessionActivityLookup
+{
+    Task<IReadOnlySet<long>> ConfirmedSessionIdsAsync(IReadOnlyCollection<long> sessionIds, CancellationToken ct);
 }
 
 /// <summary>Areas, tables and the table board.</summary>

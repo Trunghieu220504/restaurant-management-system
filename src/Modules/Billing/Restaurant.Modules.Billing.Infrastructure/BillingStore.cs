@@ -48,20 +48,31 @@ internal static class BillingStore
         var waivers = await db.Set<MienThu>().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
             .Select(x => new BillWaiver(x.Id, x.SoTien, x.LyDo, x.NgayBanId, x.NguoiDuyetId, x.TaoLuc)).ToListAsync(ct);
         var documents = await db.Set<ChungTu>().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
-            .Select(x => new BillDocument(x.Id, x.SoChungTu, x.Loai, x.TaoLuc)).ToListAsync(ct);
+            .Select(x => new { Document = new BillDocument(x.Id, x.SoChungTu, x.Loai, x.TaoLuc), Actor = (Guid?)x.NguoiLapId })
+            .ToListAsync(ct);
         var adjustments = await db.Set<DieuChinhNghiaVu>().Where(x => x.HoaDonId == id).OrderBy(x => x.Id)
             .Select(x => new BillAdjustment(x.Id, x.SoTien, x.LyDo, x.NgayBanId, x.NguoiDuyetId, x.TaoLuc)).ToListAsync(ct);
         var refunds = await (from refund in db.Set<HoanTien>()
                              join payment in invoicePayments on refund.ThanhToanId equals payment.Id
                              where refund.TrangThai == "THANH_CONG"
                              select refund.SoTien).SumAsync(ct);
-        var obligation = Math.Max(0, lines.Sum(x => x.Amount) + adjustments.Sum(x => x.Amount) - waivers.Sum(x => x.Amount));
+        var priced = lines.Sum(x => x.Amount) + adjustments.Sum(x => x.Amount);
+        var obligation = Math.Max(0, priced - waivers.Sum(x => x.Amount));
         var net = payments.Where(x => x.Status == "THANH_CONG").Sum(x => x.Amount) - refunds;
         var due = Math.Max(0, obligation - net);
         var reserved = payments.Where(x => x.Status == "CHO_XAC_NHAN").Sum(x => x.Amount);
         return new(id, invoice.DonHangId, invoice.MaHoaDon, invoice.NgayBanLapId, obligation, net, due,
-            reserved, Math.Max(0, due - reserved), lines, payments, waivers, documents)
-        { Adjustments = adjustments };
+            reserved, Math.Max(0, due - reserved), lines, payments, waivers, documents.Select(x => x.Document).ToArray())
+        {
+            Adjustments = adjustments,
+            CreatedAt = invoice.TaoLuc,
+            CreatedBy = documents.FirstOrDefault(x => x.Document.Kind == "HOA_DON")?.Actor,
+            Closed = invoice.DongLuc.HasValue,
+            Voided = invoice.HuyLuc.HasValue,
+            Version = Convert.ToBase64String(invoice.Version),
+            DiscountBase = Math.Max(0, priced + invoice.SoTienGiamGia),
+            Discount = invoice.KieuGiamGia is { } mode ? new(mode, invoice.GiaTriGiamGia, invoice.SoTienGiamGia) : null
+        };
     }
 
     internal static async Task AddDocumentAsync(BillingDbContext db, HoaDon invoice, ThanhToan? payment,
@@ -73,7 +84,8 @@ internal static class BillingStore
         var issued = DateTime.UtcNow;
         var snapshot = new PrintableBill(number, kind, issued, actor, storeName, storeAddress, bill.Id, bill.OrderId,
             bill.Number, documentDayId, bill.Lines, bill.Obligation, bill.NetCollected, bill.Due,
-            bill.Waivers, payment is null ? null : bill.Payments.Single(x => x.Id == payment.Id));
+            bill.Waivers, payment is null ? null : bill.Payments.Single(x => x.Id == payment.Id))
+        { Discount = bill.Discount };
         db.Add(new ChungTu
         {
             HoaDonId = bill.Id,

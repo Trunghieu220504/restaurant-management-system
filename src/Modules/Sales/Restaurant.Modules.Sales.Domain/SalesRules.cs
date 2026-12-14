@@ -61,6 +61,8 @@ public static class SalesErrors
     public const string OrderSessionRequired = "sales.order.session_required";
     public const string OrderSessionForbidden = "sales.order.session_forbidden";
     public const string OrderHasPendingBatches = "sales.order.has_pending_batches";
+    public const string OrderProcessingIncomplete = "sales.order.processing_incomplete";
+    public const string OrderHasInvoice = "sales.order.has_invoice";
     public const string OrderHasActivePortions = "sales.order.has_active_portions";
     public const string OrderNotFound = "sales.order.not_found";
     public const string OrderSessionHasOpenOrder = "sales.order.session_has_open_order";
@@ -69,7 +71,10 @@ public static class SalesErrors
     public const string BatchNotPending = "sales.batch.not_pending";
     public const string BatchEmpty = "sales.batch.empty";
     public const string BatchGuestNeedsSession = "sales.batch.guest_needs_session";
+    public const string BatchGuestReadOnly = "sales.batch.guest_read_only";
     public const string BatchLineInvalid = "sales.batch.line_invalid";
+    public const string GuestBatchLimit = "sales.batch.guest_batch_limit";
+    public const string GuestItemLimit = "sales.batch.guest_item_limit";
     public const string PricingInconsistent = "sales.pricing.inconsistent";
     public const string PricingChanged = "sales.pricing.changed";
     public const string PortionNotFound = "sales.portion.not_found";

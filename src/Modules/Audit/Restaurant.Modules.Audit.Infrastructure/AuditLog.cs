@@ -45,6 +45,7 @@ public sealed class AuditQueries(AuditDbContext db) : IAuditQueries
         ArgumentNullException.ThrowIfNull(query);
         if (!query.IsValid) throw new ArgumentException("Invalid audit query.", nameof(query));
         var rows = db.Entries.AsNoTracking();
+        if (query.SourceModule is { } source) rows = rows.Where(x => x.SourceModule == source);
         if (query.ActorId is { } actor) rows = rows.Where(x => x.ActorId == actor);
         if (query.EntityType is { } type) rows = rows.Where(x => x.EntityType == type);
         if (query.EntityId is { } id) rows = rows.Where(x => x.EntityId == id);

@@ -93,7 +93,10 @@ public sealed class MenuAvailability(CatalogDbContext db, ICatalogBusinessDays d
         catch (Exception ex) when (ex.GetBaseException() is SqlException { Number: 1205 }) { return CatalogErrors.ConcurrencyConflict; }
         finally { db.ChangeTracker.Clear(); }
     }
-    public async Task<PublicMenu> PublicAsync(CancellationToken ct)
+    public Task<PublicMenu> PublicAsync(CancellationToken ct) => ReadMenuAsync(false, ct);
+    public Task<PublicMenu> GuestAsync(CancellationToken ct) => ReadMenuAsync(true, ct);
+
+    private async Task<PublicMenu> ReadMenuAsync(bool includeSoldOut, CancellationToken ct)
     {
         var dayId = await days.CurrentOpenDayAsync(ct);
         if (dayId is null) return new(null, []);
@@ -101,7 +104,7 @@ public sealed class MenuAvailability(CatalogDbContext db, ICatalogBusinessDays d
         if (!await days.RequireOpenAsync(tx.GetDbTransaction(), dayId.Value, ct)) return new(null, []);
         var day = await DayMenu.LoadAsync(db, dayId.Value, ct);
         var groups = day.Menu.Groups.Where(x => x.Active).Select(g => new PublicGroup(g.Id, g.Name,
-            day.Menu.Items.Where(i => i.GroupId == g.Id).Select(day.PublicItem).OfType<PublicItem>().ToArray()))
+            day.Menu.Items.Where(i => i.GroupId == g.Id).Select(i => includeSoldOut ? day.GuestItem(i) : day.PublicItem(i)).OfType<PublicItem>().ToArray()))
             .Where(x => x.Items.Count > 0).ToArray();
         await tx.CommitAsync(ct);
         return new(dayId, groups);

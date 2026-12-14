@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -8,10 +8,23 @@ import { usePermissions } from "@/components/permission-provider";
 import { LiveQueryScope } from "@/lib/realtime/live-query";
 import { IncidentPanel } from "./incident-panel";
 
-export function KitchenIncidents() {
+export type IncidentDialogHandle = { open: (ticketId?: string) => void };
+export function KitchenIncidents({ ref }: { ref?: Ref<IncidentDialogHandle> }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const [open, setOpen] = useState(false);
+    const [initialTicketId, setInitialTicketId] = useState<string>();
+    const lastFocus = useRef<HTMLElement | null>(null);
+    function openDialog(ticketId?: string) {
+        lastFocus.current =
+            document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+        setInitialTicketId(ticketId);
+        setOpen(true);
+        dialog.current?.showModal();
+    }
+    useImperativeHandle(ref, () => ({ open: openDialog }));
     const { user } = useAuth();
     const { can } = usePermissions();
     if (!user || !can("fulfillment.incidents.report")) return null;
@@ -21,11 +34,10 @@ export function KitchenIncidents() {
                 ref={trigger}
                 variant="outline"
                 onClick={() => {
-                    setOpen(true);
-                    dialog.current?.showModal();
+                    openDialog();
                 }}
             >
-                <TriangleAlert size={16} />
+                <TriangleAlert aria-hidden="true" size={16} />
                 Báo sự cố món
             </Button>
             <dialog
@@ -55,10 +67,10 @@ export function KitchenIncidents() {
                         first.focus();
                     }
                 }}
-                className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-md border bg-background p-5 text-foreground backdrop:bg-black/40"
+                className="workspace-drawer fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-md border bg-background p-5 text-foreground backdrop:bg-black/40"
                 onClose={() => {
                     setOpen(false);
-                    trigger.current?.focus();
+                    (lastFocus.current ?? trigger.current)?.focus();
                 }}
             >
                 <div className="flex justify-end">
@@ -72,7 +84,12 @@ export function KitchenIncidents() {
                         <X size={18} />
                     </Button>
                 </div>
-                {open && <IncidentPanel />}
+                {open && (
+                    <IncidentPanel
+                        key={initialTicketId ?? "all"}
+                        initialTicketId={initialTicketId}
+                    />
+                )}
             </dialog>
         </LiveQueryScope>
     );

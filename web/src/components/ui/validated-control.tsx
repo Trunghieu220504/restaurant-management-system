@@ -77,14 +77,6 @@ function useFeedback<T extends Control>(
                 props.onBlur?.(event);
                 update(event);
             },
-            onInput: (
-                event: Parameters<
-                    NonNullable<React.DOMAttributes<T>["onInput"]>
-                >[0],
-            ) => {
-                props.onInput?.(event);
-                update(event);
-            },
             onInvalid: (event: React.InvalidEvent<T>) => {
                 props.onInvalid?.(event);
                 update(event);
@@ -95,6 +87,11 @@ function useFeedback<T extends Control>(
                     .filter(Boolean)
                     .join(" ") || undefined,
         },
+        onInput(event: React.InputEvent<T>) {
+            props.onInput?.(event);
+            update(event);
+        },
+        update,
         error: message && (
             <small id={id} role="alert" className="block text-sm text-red-700">
                 {message}
@@ -107,33 +104,54 @@ export function ValidatedInput({
     issue,
     ...props
 }: ComponentPropsWithoutRef<"input"> & { issue?: string }) {
-    const { props: feedback, error } = useFeedback<HTMLInputElement>(
-        props,
-        issue,
-    );
+    const {
+        props: feedback,
+        onInput,
+        error,
+    } = useFeedback<HTMLInputElement>(props, issue);
     return (
         <>
-            <input {...props} {...feedback} />
+            <input {...props} {...feedback} onInput={onInput} />
             {error}
         </>
     );
 }
 
-export function ValidatedSelect(props: ComponentPropsWithoutRef<"select">) {
-    const { props: feedback, error } = useFeedback<HTMLSelectElement>(props);
+export function ValidatedSelect({
+    onChange,
+    ...props
+}: ComponentPropsWithoutRef<"select">) {
+    const {
+        props: feedback,
+        update,
+        error,
+    } = useFeedback<HTMLSelectElement>(props);
     return (
         <>
-            <select {...props} {...feedback} />
+            <select
+                {...props}
+                {...feedback}
+                onChange={(event) => {
+                    // An earlier input event can rerender a controlled select
+                    // before React commits the selection in onChange.
+                    onChange?.(event);
+                    update(event);
+                }}
+            />
             {error}
         </>
     );
 }
 
 export function ValidatedTextarea(props: ComponentPropsWithoutRef<"textarea">) {
-    const { props: feedback, error } = useFeedback<HTMLTextAreaElement>(props);
+    const {
+        props: feedback,
+        onInput,
+        error,
+    } = useFeedback<HTMLTextAreaElement>(props);
     return (
         <>
-            <textarea {...props} {...feedback} />
+            <textarea {...props} {...feedback} onInput={onInput} />
             {error}
         </>
     );

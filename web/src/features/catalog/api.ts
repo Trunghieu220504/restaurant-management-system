@@ -91,6 +91,12 @@ export function describeCatalogError(error: unknown): string {
             return "Dữ liệu đã thay đổi ở nơi khác. Đóng biểu mẫu, tải lại và thử lại.";
         if (error.code === "catalog.variant.required")
             return "Món đang bán cần ít nhất một biến thể đang sử dụng.";
+        if (error.code === "catalog.group.has_active_items")
+            return "Nhóm còn món đang sử dụng. Hãy chuyển món sang nhóm khác hoặc xóa các món đó trước.";
+        if (error.code === "catalog.option_group.in_use")
+            return "Nhóm đang gắn với món. Hãy gỡ nhóm khỏi các món đó trước khi xóa.";
+        if (error.code === "catalog.option.required")
+            return "Số lựa chọn còn lại thấp hơn giới hạn của món. Hãy sửa giới hạn hoặc gỡ nhóm khỏi món trước.";
         if (error.status === 409)
             return "Dữ liệu đã thay đổi hoặc không thể dùng với trạng thái hiện tại. Đóng biểu mẫu và tải lại thực đơn.";
         return "Máy chủ chưa xử lý được yêu cầu. Vui lòng thử lại sau.";
