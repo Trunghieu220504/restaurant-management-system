@@ -486,6 +486,76 @@ test("dish details use the matching demo photo until a replacement is uploaded",
         .toBeGreaterThan(0);
 });
 
+for (const [role, station, permission] of [
+    ["Kitchen", "BEP", "fulfillment.kitchen.process"],
+    ["Bar", "BAR", "fulfillment.bar.process"],
+] as const) {
+    test(`${role} switches stay active during background refresh and update after saving`, async ({
+        page,
+    }) => {
+        await mockIdentity(page, {
+            roles: [role],
+            permissions: ["catalog.availability.manage", permission],
+        });
+        await readFixtures(page);
+        await page.route("**/api/catalog/menu", (route) =>
+            route.fulfill({
+                json: {
+                    ...menu,
+                    items: menu.items.map((item) => ({ ...item, station })),
+                },
+            }),
+        );
+        let holdRead = false;
+        let readHeld = false;
+        let soldOut = false;
+        let releaseRead!: () => void;
+        const delayedRead = new Promise<void>((resolve) => {
+            releaseRead = resolve;
+        });
+        await page.route("**/api/catalog/availability", async (route) => {
+            if (route.request().method() === "PUT") {
+                soldOut = route.request().postDataJSON().soldOut;
+                return route.fulfill({ status: 204 });
+            }
+            if (holdRead) {
+                holdRead = false;
+                readHeld = true;
+                await delayedRead;
+            }
+            return route.fulfill({
+                json: {
+                    businessDayId: "day",
+                    soldOut: soldOut
+                        ? [{ kind: "VARIANT", targetId: "v" }]
+                        : [],
+                },
+            });
+        });
+        await page.goto("/availability");
+        const toggle = page.getByRole("switch", {
+            name: /Bún bò · Tiêu chuẩn/,
+        });
+        const reload = page.getByRole("button", {
+            name: "Tải lại tình trạng bán",
+        });
+        try {
+            await expect(toggle).toBeChecked();
+            holdRead = true;
+            await expect.poll(() => readHeld).toBe(true);
+            await expect(reload).toHaveAttribute("aria-busy", "true");
+            await expect(toggle).toBeEnabled();
+            await expect(toggle).toBeChecked();
+        } finally {
+            releaseRead();
+        }
+        await toggle.click();
+        await expect(toggle).not.toBeChecked();
+        await toggle.click();
+        await expect(toggle).toBeChecked();
+    });
+}
+
 test("catalog reload refreshes both menu data and selling status", async ({
     page,
 }) => {
@@ -527,12 +597,25 @@ test("catalog reload refreshes both menu data and selling status", async ({
     await expect(
         page.getByRole("switch", { name: "Bán Bún bò Huế", exact: true }),
     ).not.toBeChecked();
+    changed = false;
+    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    const toggle = page.getByRole("switch", {
+        name: "Bán Bún bò",
+        exact: true,
+    });
+    await expect(toggle).toBeChecked();
     failed = true;
     await page.getByRole("button", { name: "Tải lại", exact: true }).click();
     await expect(page.getByText("Không thể đọc tình trạng bán.")).toBeVisible();
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toBeDisabled();
     await expect(
         page.getByText("Đã cập nhật thực đơn và trạng thái bán."),
     ).toHaveCount(0);
+    failed = false;
+    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    await expect(toggle).toBeEnabled();
+    await expect(toggle).toBeChecked();
 });
 
 test("catalog temporary sold-out stays active and archived history remains available", async ({

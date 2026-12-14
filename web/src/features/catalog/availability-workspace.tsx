@@ -51,9 +51,10 @@ export function AvailabilityWorkspace() {
             .toLocaleLowerCase("vi-VN")
             .includes(search.toLocaleLowerCase("vi-VN")),
     );
-    const busy = write.isPending || stock.isFetching || menu.isFetching;
-    const known = Boolean(stock.data?.businessDayId) && !stock.isError;
-    const canWrite = known && !busy && !menu.isError;
+    const refreshing = stock.isFetching || menu.isFetching;
+    const known = Boolean(stock.data?.businessDayId);
+    const canWrite =
+        known && !write.isPending && !stock.isError && !menu.isError;
     return (
         <div className="redesign-page availability-workspace">
             <header className="workspace-heading">
@@ -75,7 +76,8 @@ export function AvailabilityWorkspace() {
                     size="icon"
                     title="Tải lại tình trạng bán"
                     aria-label="Tải lại tình trạng bán"
-                    disabled={busy}
+                    disabled={write.isPending}
+                    aria-busy={refreshing}
                     onClick={() => {
                         void menu.refetch();
                         void stock.refetch();
@@ -262,7 +264,7 @@ export function AvailabilityWorkspace() {
             {scopedMenu && (
                 <details className="availability-options">
                     <summary>Tùy chọn và topping</summary>
-                    <fieldset disabled={busy || menu.isError}>
+                    <fieldset disabled={write.isPending || menu.isError}>
                         <AvailabilityEditor
                             menu={scopedMenu}
                             {...availability}
