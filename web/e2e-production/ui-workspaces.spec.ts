@@ -486,6 +486,60 @@ test("dish details use the matching demo photo until a replacement is uploaded",
         .toBeGreaterThan(0);
 });
 
+test("station switches stay active during background refresh and update after saving", async ({
+    page,
+}) => {
+    await mockIdentity(page, {
+        roles: ["Kitchen"],
+        permissions: [
+            "catalog.availability.manage",
+            "fulfillment.kitchen.process",
+        ],
+    });
+    await readFixtures(page);
+    let holdRead = false;
+    let readHeld = false;
+    let soldOut = false;
+    let releaseRead!: () => void;
+    const delayedRead = new Promise<void>((resolve) => {
+        releaseRead = resolve;
+    });
+    await page.route("**/api/catalog/availability", async (route) => {
+        if (route.request().method() === "PUT") {
+            soldOut = route.request().postDataJSON().soldOut;
+            return route.fulfill({ status: 204 });
+        }
+        if (holdRead) {
+            holdRead = false;
+            readHeld = true;
+            await delayedRead;
+        }
+        return route.fulfill({
+            json: {
+                businessDayId: "day",
+                soldOut: soldOut ? [{ kind: "VARIANT", targetId: "v" }] : [],
+            },
+        });
+    });
+    await page.goto("/availability");
+    const toggle = page.getByRole("switch", { name: /Bún bò · Tiêu chuẩn/ });
+    const reload = page.getByRole("button", { name: "Tải lại tình trạng bán" });
+    try {
+        await expect(toggle).toBeChecked();
+        holdRead = true;
+        await expect.poll(() => readHeld).toBe(true);
+        await expect(reload).toHaveAttribute("aria-busy", "true");
+        await expect(toggle).toBeEnabled();
+        await expect(toggle).toBeChecked();
+    } finally {
+        releaseRead();
+    }
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+});
+
 test("catalog reload refreshes both menu data and selling status", async ({
     page,
 }) => {
