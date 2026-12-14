@@ -2225,16 +2225,25 @@ test("stock count rows show their own draft and approval states", async ({
         approved: null,
         version: "AQ==",
     };
+    let failRefresh = false;
+    let releaseWrite!: () => void;
+    const delayedWrite = new Promise<void>((resolve) => {
+        releaseWrite = resolve;
+    });
     await page.route("**/api/inventory/days/day/counts", (route) =>
-        route.fulfill({ json: [rice, tea] }),
+        failRefresh
+            ? route.fulfill({ status: 503, json: {} })
+            : route.fulfill({ json: [rice, tea] }),
     );
-    await page.route("**/api/inventory/days/day/counts/1", (route) => {
+    await page.route("**/api/inventory/days/day/counts/1", async (route) => {
         expect(route.request().postDataJSON()).toEqual({
             quantity: 0,
             version: "AQ==",
         });
+        await delayedWrite;
         rice.draft = 0;
         rice.version = "Ag==";
+        failRefresh = true;
         return route.fulfill({ json: { id: 1 } });
     });
     await page.route("**/api/inventory/days/day/counts/1/approve", (route) => {
@@ -2256,15 +2265,32 @@ test("stock count rows show their own draft and approval states", async ({
     await amount.fill("0");
     await expect(row.getByRole("status")).toHaveText("Chưa lưu thay đổi");
     await save.click();
-    await expect(row.getByRole("status")).toHaveText("Đã lưu nháp · Chờ duyệt");
+    try {
+        await expect(
+            row.getByRole("button", { name: "Đang lưu…" }),
+        ).toBeDisabled();
+        await expect(other.getByRole("spinbutton")).toBeEnabled();
+    } finally {
+        releaseWrite();
+    }
+    await expect(row.getByRole("status")).toHaveText(
+        "Đã lưu nháp. Chưa tải lại được số đếm.",
+    );
+    await expect(amount).toHaveValue("0");
+    await expect(save).toBeDisabled();
+    failRefresh = false;
+    await page.getByRole("button", { name: "Tải lại kho" }).click();
+    await expect(row.getByRole("status")).toHaveText(
+        "Đã lưu nháp 0 · Chờ duyệt",
+    );
     await expect(row.getByText(/Số nháp 0/)).toBeVisible();
     await approve.click();
-    await expect(row.getByRole("status")).toHaveText("Đã duyệt");
+    await expect(row.getByRole("status")).toHaveText("Đã duyệt số đếm 0");
     await expect(approve).toBeDisabled();
     await expect(save).toBeDisabled();
     await expect(other.getByRole("status")).toHaveText("Chưa kiểm kê");
     await page.reload();
-    await expect(row.getByRole("status")).toHaveText("Đã duyệt");
+    await expect(row.getByRole("status")).toHaveText("Đã duyệt số đếm 0");
     await expect(row.getByText(/Số đã duyệt 0/)).toBeVisible();
     expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
