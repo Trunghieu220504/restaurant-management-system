@@ -54,7 +54,7 @@ export function DishBrowser({
         (item) =>
             lifecycle === "all" || item.active === (lifecycle === "active"),
     );
-    const snapshot = stock.isError ? undefined : stock.data;
+    const snapshot = stock.data;
     const day = snapshot?.businessDayId;
     return (
         <div className={s.browser}>
@@ -222,6 +222,7 @@ export function DishBrowser({
                                                 disabled={
                                                     !day ||
                                                     !active ||
+                                                    stock.isError ||
                                                     write.isPending ||
                                                     (unavailable && !sold)
                                                 }
