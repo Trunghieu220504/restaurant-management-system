@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authFetch } from "@/lib/auth/auth-client";
+import { createGuestInviteImage } from "./guest-invite-image";
 
 export function GuestInviteButton({
     sessionId,
@@ -12,6 +14,9 @@ export function GuestInviteButton({
 }) {
     const [invite, setInvite] = useState<{
         image: string;
+        width: number;
+        height: number;
+        filename: string;
         expires: number;
     } | null>(null);
     const [busy, setBusy] = useState(false),
@@ -39,10 +44,10 @@ export function GuestInviteButton({
                 location.origin,
             );
             url.hash = new URLSearchParams({ j: data.joinCode }).toString();
-            const qr = await import("qrcode");
+            const expires = Date.parse(data.expiresAt);
             setInvite({
-                image: await qr.toDataURL(url.href, { width: 256, margin: 4 }),
-                expires: Date.parse(data.expiresAt),
+                ...(await createGuestInviteImage(url.href, name, expires)),
+                expires,
             });
         } catch {
             fail("Không thể cấp mã. Kiểm tra lại phiên bàn.");
@@ -51,23 +56,40 @@ export function GuestInviteButton({
         }
     }
     return (
-        <div>
+        <div className="min-w-0 max-w-full space-y-2">
             <Button
+                type="button"
                 size="sm"
                 variant="outline"
+                className="min-h-11"
                 disabled={busy}
+                aria-busy={busy}
                 onClick={() => (invite ? setInvite(null) : void issue())}
             >
                 {invite ? "Ẩn mã QR" : "Mời khách qua QR"}
             </Button>
             {invite && (
-                <Image
-                    unoptimized
-                    src={invite.image}
-                    alt={"Mã QR tham gia " + name}
-                    width={256}
-                    height={256}
-                />
+                <div className="flex max-w-full flex-col items-start gap-2">
+                    <Image
+                        unoptimized
+                        src={invite.image}
+                        alt={"Mã QR tham gia " + name}
+                        width={invite.width}
+                        height={invite.height}
+                        className="h-auto w-64 max-w-full"
+                    />
+                    <Button
+                        asChild
+                        size="sm"
+                        variant="outline"
+                        className="min-h-11"
+                    >
+                        <a href={invite.image} download={invite.filename}>
+                            <Download size={16} aria-hidden="true" />
+                            Tải QR
+                        </a>
+                    </Button>
+                </div>
             )}
             {error && <p role="alert">{error}</p>}
         </div>
