@@ -27,7 +27,7 @@ beforeEach(() => {
     vi.mocked(createGuestInviteImage).mockResolvedValue({
         image,
         width: 576,
-        height: 644,
+        height: 612,
         filename: "qr-ban-12.png",
     });
     container = document.createElement("div");
@@ -58,7 +58,6 @@ it("downloads the displayed table image without issuing another invitation", asy
     expect(createGuestInviteImage).toHaveBeenCalledExactlyOnceWith(
         `${location.origin}/guest/T12#j=test-invite`,
         "Bàn 12",
-        expires,
     );
     const download = container.querySelector<HTMLAnchorElement>("a[download]")!;
     expect(download.download).toBe("qr-ban-12.png");

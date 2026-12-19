@@ -46,7 +46,7 @@ export function GuestInviteButton({
             url.hash = new URLSearchParams({ j: data.joinCode }).toString();
             const expires = Date.parse(data.expiresAt);
             setInvite({
-                ...(await createGuestInviteImage(url.href, name, expires)),
+                ...(await createGuestInviteImage(url.href, name)),
                 expires,
             });
         } catch {

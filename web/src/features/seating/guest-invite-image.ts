@@ -1,8 +1,4 @@
-export async function createGuestInviteImage(
-    url: string,
-    name: string,
-    expires: number,
-) {
+export async function createGuestInviteImage(url: string, name: string) {
     const qr = await import("qrcode");
     const code = document.createElement("canvas");
     await qr.toCanvas(code, url, { width: 512, margin: 4 });
@@ -27,7 +23,7 @@ export async function createGuestInviteImage(
 
     const headingHeight = 32 + lines.length * 36;
     canvas.width = width;
-    canvas.height = headingHeight + code.height + 64;
+    canvas.height = headingHeight + code.height + 32;
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = "#111111";
@@ -38,17 +34,6 @@ export async function createGuestInviteImage(
         context.fillText(text, width / 2, 24 + index * 36),
     );
     context.drawImage(code, 32, headingHeight);
-    context.font = "20px Arial, sans-serif";
-    context.fillText(
-        "Hết hạn: " +
-            new Intl.DateTimeFormat("vi-VN", {
-                timeZone: "Asia/Ho_Chi_Minh",
-                dateStyle: "short",
-                timeStyle: "short",
-            }).format(expires),
-        width / 2,
-        headingHeight + code.height + 16,
-    );
     const slug = name
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
